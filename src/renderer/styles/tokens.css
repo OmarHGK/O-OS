@@ -1,0 +1,61 @@
+@import '@fontsource/inter/300.css';
+@import '@fontsource/inter/400.css';
+@import '@fontsource/inter/500.css';
+@import '@fontsource/inter/600.css';
+@import '@fontsource/jetbrains-mono/400.css';
+@import '@fontsource/jetbrains-mono/500.css';
+
+:root {
+  /* Bundled Typography — Zero Segoe UI fallback */
+  --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
+  --font-mono: 'JetBrains Mono', ui-monospace, monospace;
+
+  /* Monochrome Ink Hierarchy */
+  --ink-primary: rgba(244, 245, 248, 0.94);
+  --ink-secondary: rgba(244, 245, 248, 0.60);
+  --ink-tertiary: rgba(244, 245, 248, 0.36);
+  --ink-faint: rgba(244, 245, 248, 0.16);
+
+  /* Glass Obsidian Surfaces */
+  --surface-obsidian: #05070b;
+  --surface-menubar: rgba(11, 14, 21, 0.50);
+  --surface-island: rgba(5, 6, 9, 0.94);
+  --surface-glass-rgb: 17, 20, 28;
+  --glass-alpha: 0.60;
+  --glass-blur: 40px;
+  --surface-dock: rgba(15, 18, 26, 0.62);
+  --surface-sidebar: rgba(12, 15, 22, 0.54);
+  --surface-app-body: rgba(15, 17, 24, 0.90);
+
+  /* Specular Rims & Hairlines */
+  --rim-menubar: rgba(255, 255, 255, 0.065);
+  --rim-glass: rgba(255, 255, 255, 0.095);
+  --rim-specular: rgba(255, 255, 255, 0.16);
+  --rim-sidebar: rgba(255, 255, 255, 0.07);
+  --rim-divider: rgba(255, 255, 255, 0.06);
+
+  /* Ambient Depth & Shadows */
+  --shadow-glass: 0 28px 74px rgba(0, 0, 0, 0.56), inset 0 1px 0 var(--rim-specular);
+  --shadow-dock: 0 22px 54px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+  --shadow-island: 0 14px 40px rgba(0, 0, 0, 0.65);
+  --island-aura: rgba(255, 255, 255, 0.06);
+
+  /* Traffic Light & System Status Dots (Color enters ONLY from real content) */
+  --traffic-close: #ff5f57;
+  --traffic-min: #febc2e;
+  --traffic-max: #28c840;
+  --status-ok: #28c840;
+  --status-warn: #febc2e;
+  --status-alert: #ff5f57;
+
+  /* Motion & Spring Physics */
+  --ease-spring: cubic-bezier(0.16, 1, 0.3, 1);
+  --ease-island: cubic-bezier(0.22, 1, 0.36, 1);
+  --dur-popover: 220ms;
+  --dur-panel: 380ms;
+  --dur-island: 460ms;
+
+  /* Layout Geometry */
+  --menubar-height: 28px;
+  --split-gap: 12px;
+}

@@ -1,0 +1,39 @@
+{
+  "name": "o-os",
+  "version": "0.1.0",
+  "description": "O-OS — Sequoia Glass Obsidian Native Desktop Shell & App Suite for Windows 10",
+  "private": true,
+  "author": "OmarHGK",
+  "license": "MIT",
+  "main": "dist-electron/main/index.js",
+  "scripts": {
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.main.json --noEmit",
+    "build:bridge": "powershell -NoProfile -ExecutionPolicy Bypass -File native/build-bridge.ps1",
+    "build:main": "tsc -p tsconfig.main.json",
+    "build:renderer": "vite build",
+    "build": "pnpm run build:main && pnpm run build:renderer",
+    "dev": "node scripts/dev.mjs",
+    "test": "vitest run",
+    "dist": "pnpm run build:bridge && pnpm run build && electron-builder --win --x64"
+  },
+  "dependencies": {
+    "@fontsource/inter": "^6.0.2",
+    "@fontsource/jetbrains-mono": "^6.0.2",
+    "lucide-react": "^1.98.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@tailwindcss/vite": "^4.3.5",
+    "@types/node": "^26.6.12",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-react": "^6.4.0",
+    "electron": "^45.8.3",
+    "electron-builder": "^26.18.0",
+    "tailwindcss": "^4.3.5",
+    "typescript": "^7.1.2",
+    "vite": "^8.4.6",
+    "vitest": "^5.1.2"
+  }
+}

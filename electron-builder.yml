@@ -1,0 +1,30 @@
+appId: com.omarhgk.oos
+productName: O-OS
+copyright: Copyright © 2026 OmarHGK
+directories:
+  output: release
+files:
+  - dist/**
+  - dist-electron/**
+  - package.json
+extraResources:
+  - from: native/bin/o-os-bridge.exe
+    to: native/bin/o-os-bridge.exe
+win:
+  target:
+    - target: portable
+      arch:
+        - x64
+    - target: nsis
+      arch:
+        - x64
+  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
+portable:
+  artifactName: ${productName}-${version}-portable-${arch}.${ext}
+nsis:
+  oneClick: false
+  allowToChangeInstallationDirectory: true
+  perMachine: false
+  createDesktopShortcut: true
+  createStartMenuShortcut: true
+asar: true
