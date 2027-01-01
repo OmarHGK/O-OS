@@ -227,6 +227,11 @@ class OosMainApp {
 
     await this.bridge.callSafe('hooks.configure', settings.hooks);
 
+    // Hide/show stock Windows taskbar FIRST so Explorer doesn't overwrite SPI_SETWORKAREA afterwards
+    await this.bridge.callSafe('taskbar.setVisible', {
+      visible: !settings.hideWindowsTaskbar,
+    });
+
     let workAreaApplied = false;
     let workArea: Rect | undefined;
 
@@ -243,10 +248,6 @@ class OosMainApp {
       const res = await this.bridge.callSafe('workarea.restore');
       workArea = res?.workArea;
     }
-
-    await this.bridge.callSafe('taskbar.setVisible', {
-      visible: !settings.hideWindowsTaskbar,
-    });
 
     return { workAreaApplied, workArea };
   }

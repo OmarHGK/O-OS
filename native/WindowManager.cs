@@ -57,6 +57,28 @@ namespace OosBridge
         private const uint SPI_SETWORKAREA = 0x002F;
         private const uint SPI_GETWORKAREA = 0x0030;
         private const uint SPIF_SENDCHANGE = 0x0002;
+        private const uint SWP_NOSIZE = 0x0001;
+
+        private const uint ABM_NEW = 0x00000000;
+        private const uint ABM_REMOVE = 0x00000001;
+        private const uint ABM_QUERYPOS = 0x00000002;
+        private const uint ABM_SETPOS = 0x00000003;
+        private const uint ABE_TOP = 1;
+        private const uint WM_USER_APPBAR = 0x0400 + 77;
+
+        [StructLayout(LayoutKind.Sequential)]
+        private struct APPBARDATA
+        {
+            public int cbSize;
+            public IntPtr hWnd;
+            public uint uCallbackMessage;
+            public uint uEdge;
+            public RECT rc;
+            public IntPtr lParam;
+        }
+
+        [DllImport("shell32.dll", CallingConvention = CallingConvention.StdCall)]
+        private static extern UIntPtr SHAppBarMessage(uint dwMessage, ref APPBARDATA pData);
 
         private const uint PROCESS_QUERY_LIMITED_INFORMATION = 0x1000;
 
@@ -208,6 +230,10 @@ namespace OosBridge
         private RECT _originalWorkArea;
         private bool _workAreaModified;
         private bool _taskbarHidden;
+        private int _reservedTopInset;
+        private IntPtr _appBarHwnd = IntPtr.Zero;
+        private Form _appBarHost;
+        private bool _appBarRegistered;
 
         private readonly List<IntPtr> _hooks = new List<IntPtr>();
         private WinEventDelegate _winEventProc;
@@ -761,6 +787,13 @@ namespace OosBridge
                 ShowWindow(primary, cmd);
             }
 
+            // Hide standalone Windows 10 Start button if present so it never floats crookedly
+            IntPtr startBtn = FindWindow("Button", "Start");
+            if (startBtn != IntPtr.Zero)
+            {
+                ShowWindow(startBtn, cmd);
+            }
+
             // Handle secondary monitor taskbars if present
             IntPtr secondary = IntPtr.Zero;
             while ((secondary = FindWindowEx(IntPtr.Zero, secondary, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero)
@@ -775,13 +808,168 @@ namespace OosBridge
             return visible;
         }
 
+        private void RegisterOrUpdateTopAppBar(Rectangle screenBounds, int topHeight)
+        {
+            if (topHeight <= 0)
+            {
+                UnregisterTopAppBar();
+                return;
+            }
+
+            try
+            {
+                if (_appBarHost == null || _appBarHost.IsDisposed)
+                {
+                    _appBarHost = new Form
+                    {
+                        FormBorderStyle = FormBorderStyle.None,
+                        ShowInTaskbar = false,
+                        StartPosition = FormStartPosition.Manual,
+                        Location = new Point(-32000, -32000),
+                        Size = new Size(1, 1),
+                        Opacity = 0.0
+                    };
+                    _appBarHwnd = _appBarHost.Handle;
+                }
+
+                APPBARDATA abd = new APPBARDATA();
+                abd.cbSize = Marshal.SizeOf(typeof(APPBARDATA));
+                abd.hWnd = _appBarHwnd;
+                abd.uCallbackMessage = WM_USER_APPBAR;
+                abd.uEdge = ABE_TOP;
+
+                if (!_appBarRegistered)
+                {
+                    SHAppBarMessage(ABM_NEW, ref abd);
+                    _appBarRegistered = true;
+                }
+
+                abd.rc = new RECT
+                {
+                    Left = screenBounds.Left,
+                    Top = screenBounds.Top,
+                    Right = screenBounds.Right,
+                    Bottom = screenBounds.Top + topHeight
+                };
+                SHAppBarMessage(ABM_QUERYPOS, ref abd);
+                abd.rc.Bottom = abd.rc.Top + topHeight;
+                SHAppBarMessage(ABM_SETPOS, ref abd);
+            }
+            catch
+            {
+                // Fall back cleanly to SPI_SETWORKAREA below
+            }
+        }
+
+        private void UnregisterTopAppBar()
+        {
+            try
+            {
+                if (_appBarRegistered && _appBarHwnd != IntPtr.Zero)
+                {
+                    APPBARDATA abd = new APPBARDATA
+                    {
+                        cbSize = Marshal.SizeOf(typeof(APPBARDATA)),
+                        hWnd = _appBarHwnd
+                    };
+                    SHAppBarMessage(ABM_REMOVE, ref abd);
+                }
+            }
+            catch
+            {
+            }
+            finally
+            {
+                _appBarRegistered = false;
+                if (_appBarHost != null && !_appBarHost.IsDisposed)
+                {
+                    try { _appBarHost.Dispose(); } catch { }
+                }
+                _appBarHost = null;
+                _appBarHwnd = IntPtr.Zero;
+            }
+        }
+
+        private void PushOverlappingWindowsBelowTopBar(int minTopY, RECT workArea)
+        {
+            if (minTopY <= 0) return;
+
+            try
+            {
+                Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
+                EnumWindows(delegate(IntPtr hwnd, IntPtr lParam)
+                {
+                    if (!IsWindowVisible(hwnd) || IsIconic(hwnd)) return true;
+
+                    uint pid;
+                    GetWindowThreadProcessId(hwnd, out pid);
+                    if (pid == _ownPid || (_parentPid != 0 && pid == _parentPid)) return true;
+
+                    string cls = GetWindowClassName(hwnd);
+                    if (cls == "Shell_TrayWnd" || cls == "Shell_SecondaryTrayWnd" ||
+                        cls == "Progman" || cls == "WorkerW" || cls == "Windows.UI.Core.CoreWindow")
+                    {
+                        return true;
+                    }
+
+                    long exStyle = GetWindowLongPtr(hwnd, GWL_EXSTYLE).ToInt64();
+                    if ((exStyle & WS_EX_TOOLWINDOW) != 0) return true;
+
+                    RECT best = GetBestWindowRect(hwnd);
+                    // Skip true fullscreen windows (games/videos)
+                    if (best.Left <= screenBounds.Left + 2 && best.Top <= screenBounds.Top + 2 &&
+                        best.Right >= screenBounds.Right - 2 && best.Bottom >= screenBounds.Bottom - 2 &&
+                        !IsZoomed(hwnd))
+                    {
+                        return true;
+                    }
+
+                    if (best.Top < minTopY)
+                    {
+                        if (IsZoomed(hwnd))
+                        {
+                            // Re-snap maximized window to the newly reserved WorkArea so titlebar/tabs sit below MenuBar
+                            ShowWindow(hwnd, SW_RESTORE);
+                            ShowWindow(hwnd, SW_SHOWMAXIMIZED);
+                        }
+                        else if (best.Width > 120 && best.Height > 80)
+                        {
+                            RECT raw;
+                            if (GetWindowRect(hwnd, out raw))
+                            {
+                                int deltaY = minTopY - best.Top;
+                                int newY = raw.Top + deltaY;
+                                int maxH = Math.Max(200, workArea.Height);
+                                if (best.Height > maxH)
+                                {
+                                    RECT comp = CompensateDwmFrame(hwnd, best.Left, minTopY, best.Width, maxH);
+                                    SetWindowPos(hwnd, IntPtr.Zero, comp.Left, comp.Top, comp.Width, comp.Height,
+                                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                                }
+                                else
+                                {
+                                    SetWindowPos(hwnd, IntPtr.Zero, raw.Left, newY, 0, 0,
+                                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                                }
+                            }
+                        }
+                    }
+                    return true;
+                }, IntPtr.Zero);
+            }
+            catch
+            {
+            }
+        }
+
         public Dictionary<string, object> ReserveWorkArea(int top, int bottom, int left, int right)
         {
             Rectangle screenBounds = Screen.PrimaryScreen.Bounds;
+            int safeTop = Math.Max(0, top);
             RECT target = new RECT
             {
                 Left = screenBounds.Left + Math.Max(0, left),
-                Top = screenBounds.Top + Math.Max(0, top),
+                Top = screenBounds.Top + safeTop,
                 Right = screenBounds.Right - Math.Max(0, right),
                 Bottom = screenBounds.Bottom - Math.Max(0, bottom)
             };
@@ -796,15 +984,25 @@ namespace OosBridge
                 };
             }
 
+            // 1. Register official Windows Top AppBar so Explorer respects the 28px MenuBar and won't reset Top=0
+            RegisterOrUpdateTopAppBar(screenBounds, safeTop);
+
+            // 2. Also set SPI_SETWORKAREA so apps reclaim full bottom height when taskbar is hidden
             bool applied = SystemParametersInfo(SPI_SETWORKAREA, 0, ref target, SPIF_SENDCHANGE);
-            if (applied)
+            if (applied || _appBarRegistered)
             {
-                lock (_stateLock) { _workAreaModified = true; }
+                lock (_stateLock)
+                {
+                    _workAreaModified = true;
+                    _reservedTopInset = safeTop;
+                }
+                // 3. Push any already-open maximized or overlapping windows cleanly below the MenuBar
+                PushOverlappingWindowsBelowTopBar(target.Top, target);
             }
 
             return new Dictionary<string, object>
             {
-                { "applied", applied },
+                { "applied", applied || _appBarRegistered },
                 { "workArea", GetCurrentWorkAreaDict() },
                 { "originalWorkArea", BridgeUtil.MakeRect(_originalWorkArea.Left, _originalWorkArea.Top, _originalWorkArea.Width, _originalWorkArea.Height) }
             };
@@ -812,11 +1010,16 @@ namespace OosBridge
 
         public Dictionary<string, object> RestoreWorkArea()
         {
+            UnregisterTopAppBar();
             RECT orig = _originalWorkArea;
             bool restored = SystemParametersInfo(SPI_SETWORKAREA, 0, ref orig, SPIF_SENDCHANGE);
             lock (_stateLock)
             {
-                if (restored) _workAreaModified = false;
+                if (restored)
+                {
+                    _workAreaModified = false;
+                    _reservedTopInset = 0;
+                }
             }
 
             return new Dictionary<string, object>
@@ -965,6 +1168,7 @@ namespace OosBridge
         {
             _disposed = true;
             UninstallHooks();
+            UnregisterTopAppBar();
             lock (_stateLock)
             {
                 if (_listChangedDebounce != null)

@@ -214,6 +214,9 @@ export function MenuBar(): React.ReactElement {
       return;
     }
 
+    // Start in click-through when expanded so left/right flanks below 28px never swallow clicks
+    setIgnore(true);
+
     const onMouseMove = (e: MouseEvent) => {
       const barH = settings.menuBarHeightPx || 28;
       if (e.clientY <= barH) {
@@ -223,10 +226,10 @@ export function MenuBar(): React.ReactElement {
       const islRect = islandRef.current?.getBoundingClientRect();
       if (
         islRect &&
-        e.clientX >= islRect.left - 8 &&
-        e.clientX <= islRect.right + 8 &&
+        e.clientX >= islRect.left - 4 &&
+        e.clientX <= islRect.right + 4 &&
         e.clientY >= islRect.top &&
-        e.clientY <= islRect.bottom + 8
+        e.clientY <= islRect.bottom + 4
       ) {
         setIgnore(false);
       } else {
@@ -234,9 +237,15 @@ export function MenuBar(): React.ReactElement {
       }
     };
 
+    const onMouseLeave = () => {
+      setIgnore(true);
+    };
+
     window.addEventListener('mousemove', onMouseMove, { passive: true });
+    document.documentElement.addEventListener('mouseleave', onMouseLeave);
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
+      document.documentElement.removeEventListener('mouseleave', onMouseLeave);
       setIgnore(false);
     };
   }, [oos, isSurfaceExtended, settings.menuBarHeightPx]);
@@ -644,19 +653,23 @@ export function MenuBar(): React.ReactElement {
       {/* 28px Sequoia Translucent Menu Bar */}
       <header ref={barRef} className="menubar fixed top-0 left-0 right-0 z-40">
         {/* Left: Brand + Active Foreground App + Virtual Workspaces */}
-        <div className="flex min-w-0 items-center gap-2.5 text-white/85">
+        <div className="flex h-full min-w-0 items-center gap-2.5 text-white/85">
           <button
             type="button"
             onClick={() => oos?.shell.toggleOverlay('launchpad')}
-            className="flex h-5 w-5 items-center justify-center rounded-md text-white/85 transition hover:bg-white/10 hover:text-white"
-            title="Launchpad (Win)"
+            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white/90 transition hover:bg-white/10 hover:text-white"
+            title="Apps & Launchpad (Win)"
+            aria-label="Apps and Launchpad"
           >
-            <svg className="h-3.5 w-3.5" viewBox="0 0 24 24" fill="currentColor">
-              <path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z" />
+            <svg className="h-[13px] w-[13px] block" viewBox="0 0 16 16" fill="currentColor">
+              <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" />
+              <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" />
+              <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" />
+              <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" />
             </svg>
           </button>
 
-          <span className="max-w-[160px] truncate text-[12px] font-semibold tracking-[-0.02em] text-white/95">
+          <span className="max-w-[160px] truncate text-[12px] font-semibold leading-none tracking-[-0.02em] text-white/95">
             {activeAppName}
           </span>
 
@@ -664,7 +677,7 @@ export function MenuBar(): React.ReactElement {
 
           <nav
             aria-label="Virtual Workspaces"
-            className="flex items-center gap-0.5 rounded-full bg-white/[0.05] p-0.5 text-[12px]"
+            className="flex items-center gap-0.5 rounded-full bg-white/[0.05] p-[2px] text-[12px] leading-none"
           >
             {workspaces.map((ws) => {
               const active = ws.id === activeWorkspaceId;
@@ -675,11 +688,11 @@ export function MenuBar(): React.ReactElement {
                   onClick={() => handleWorkspaceClick(ws.id)}
                   className={
                     active
-                      ? 'rounded-full bg-white/15 px-2.5 py-0 font-medium text-white transition'
-                      : 'rounded-full px-2.5 py-0 text-white/50 transition hover:text-white/90'
+                      ? 'flex h-[18px] items-center rounded-full bg-white/15 px-2.5 font-medium leading-none text-white transition'
+                      : 'flex h-[18px] items-center rounded-full px-2.5 leading-none text-white/50 transition hover:text-white/90'
                   }
                 >
-                  <span className="mono">{ws.index}</span> · {ws.name}
+                  <span className="mono mr-1">{ws.index}</span>· {ws.name}
                 </button>
               );
             })}

@@ -170,10 +170,10 @@ export function NativeAppGlyph({
     default:
       return (
         <svg className={className} viewBox="0 0 24 24" fill="currentColor">
-          <rect x="4" y="4" width="6.2" height="6.2" rx="1.6" />
-          <rect x="13.8" y="4" width="6.2" height="6.2" rx="1.6" opacity="0.58" />
-          <rect x="4" y="13.8" width="6.2" height="6.2" rx="1.6" opacity="0.58" />
-          <rect x="13.8" y="13.8" width="6.2" height="6.2" rx="1.6" />
+          <rect x="3.5" y="3.5" width="7.25" height="7.25" rx="1.8" />
+          <rect x="13.25" y="3.5" width="7.25" height="7.25" rx="1.8" />
+          <rect x="3.5" y="13.25" width="7.25" height="7.25" rx="1.8" />
+          <rect x="13.25" y="13.25" width="7.25" height="7.25" rx="1.8" />
         </svg>
       );
   }

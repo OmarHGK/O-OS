@@ -1,6 +1,7 @@
 import React, { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronLeft, ChevronRight, Search, X } from 'lucide-react';
+import { ChevronLeft, ChevronRight, Pin, Search, X } from 'lucide-react';
 import type { InstalledApp, NativeAppViewName } from '@shared/ipc-types';
+import { DEFAULT_SETTINGS, type OosSettings } from '@shared/settings-schema';
 import { fuzzyFilter } from '@shared/math-fuzzy';
 import {
   AppIconTile,
@@ -40,6 +41,7 @@ export function Launchpad(): React.ReactElement {
   const [installedApps, setInstalledApps] = useState<InstalledApp[]>(() =>
     oos ? [] : FALLBACK_INSTALLED
   );
+  const [settings, setSettings] = useState<OosSettings>(DEFAULT_SETTINGS);
 
   const searchRef = useRef<HTMLInputElement | null>(null);
 
@@ -54,7 +56,62 @@ export function Launchpad(): React.ReactElement {
   const hydrate = useCallback(() => {
     if (!oos) return;
     void oos.system.listInstalledApps().then(setInstalledApps).catch(() => {});
+    void oos.shell.getSettings().then(setSettings).catch(() => {});
   }, [oos]);
+
+  useEffect(() => {
+    if (!oos) return;
+    return oos.onEvent('settings.changed', setSettings);
+  }, [oos]);
+
+  const isTilePinned = useCallback(
+    (tile: LaunchpadTile): boolean => {
+      if (tile.nativeId) {
+        return (settings.pinnedDockApps ?? []).includes(tile.nativeId);
+      }
+      if (!tile.targetPath) return false;
+      const lower = tile.targetPath.toLowerCase();
+      return (settings.pinnedExternalApps ?? []).some(
+        (p) => p.targetPath.toLowerCase() === lower
+      );
+    },
+    [settings.pinnedDockApps, settings.pinnedExternalApps]
+  );
+
+  const togglePinTile = useCallback(
+    (e: React.MouseEvent, tile: LaunchpadTile) => {
+      e.preventDefault();
+      e.stopPropagation();
+      if (!oos) return;
+      if (tile.nativeId) {
+        const cur = settings.pinnedDockApps ?? [];
+        const next = cur.includes(tile.nativeId)
+          ? cur.filter((id) => id !== tile.nativeId)
+          : [...cur, tile.nativeId];
+        void oos.shell.updateSettings({ pinnedDockApps: next }).catch(() => {});
+        return;
+      }
+      if (!tile.targetPath) return;
+      const lower = tile.targetPath.toLowerCase();
+      const curExt = settings.pinnedExternalApps ?? [];
+      const exists = curExt.some((p) => p.targetPath.toLowerCase() === lower);
+      const nextExt = exists
+        ? curExt.filter((p) => p.targetPath.toLowerCase() !== lower)
+        : [
+            ...curExt,
+            {
+              id: tile.id,
+              name: tile.name,
+              targetPath: tile.targetPath,
+              arguments: tile.arguments,
+              workingDir: tile.workingDir,
+              iconPath: tile.iconPath,
+            },
+          ];
+      void oos.shell.updateSettings({ pinnedExternalApps: nextExt }).catch(() => {});
+    },
+    [oos, settings.pinnedDockApps, settings.pinnedExternalApps]
+  );
 
   useEffect(() => {
     hydrate();
@@ -258,27 +315,48 @@ export function Launchpad(): React.ReactElement {
           <div className="text-[13px] text-white/45">No matching applications</div>
         ) : (
           <div className="grid w-full grid-cols-3 gap-x-6 gap-y-7 sm:grid-cols-4 md:grid-cols-6">
-            {visibleTiles.map((tile) => (
-              <button
-                key={tile.id}
-                type="button"
-                onClick={() => handleLaunch(tile)}
-                className="group flex flex-col items-center gap-2.5 rounded-2xl p-2 outline-none transition hover:bg-white/[0.05] active:scale-[0.96]"
-              >
-                <div className="transition-transform duration-200 group-hover:scale-105">
-                  <AppIconTile
-                    name={tile.name}
-                    nativeId={tile.nativeId}
-                    iconPath={tile.iconPath}
-                    sizeClass="w-16 h-16"
-                    roundedClass="rounded-[16px]"
-                  />
+            {visibleTiles.map((tile) => {
+              const pinned = isTilePinned(tile);
+              return (
+                <div
+                  key={tile.id}
+                  onContextMenu={(e) => togglePinTile(e, tile)}
+                  className="group relative flex flex-col items-center gap-2.5 rounded-2xl p-2 transition hover:bg-white/[0.05]"
+                >
+                  <button
+                    type="button"
+                    onClick={(e) => togglePinTile(e, tile)}
+                    className={`absolute top-1.5 right-1.5 z-10 flex h-6 w-6 items-center justify-center rounded-full border transition ${
+                      pinned
+                        ? 'border-white/25 bg-white/18 text-white opacity-100'
+                        : 'border-white/12 bg-black/50 text-white/70 opacity-0 group-hover:opacity-100 hover:bg-white/15 hover:text-white'
+                    }`}
+                    title={pinned ? 'Unpin from Dock' : 'Pin to Dock'}
+                    aria-label={pinned ? `Unpin ${tile.name} from Dock` : `Pin ${tile.name} to Dock`}
+                  >
+                    <Pin className="h-3 w-3" strokeWidth={1.8} />
+                  </button>
+                  <button
+                    type="button"
+                    onClick={() => handleLaunch(tile)}
+                    className="flex flex-col items-center gap-2.5 outline-none active:scale-[0.96]"
+                  >
+                    <div className="transition-transform duration-200 group-hover:scale-105">
+                      <AppIconTile
+                        name={tile.name}
+                        nativeId={tile.nativeId}
+                        iconPath={tile.iconPath}
+                        sizeClass="w-16 h-16"
+                        roundedClass="rounded-[16px]"
+                      />
+                    </div>
+                    <span className="max-w-[112px] truncate text-center text-[12px] font-medium text-white/88 group-hover:text-white">
+                      {tile.name}
+                    </span>
+                  </button>
                 </div>
-                <span className="max-w-[112px] truncate text-center text-[12px] font-medium text-white/88 group-hover:text-white">
-                  {tile.name}
-                </span>
-              </button>
-            ))}
+              );
+            })}
           </div>
         )}
 

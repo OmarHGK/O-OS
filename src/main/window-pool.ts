@@ -178,7 +178,7 @@ export class WindowPool {
           !this.dockHovered;
         if (dissolved) {
           const w = 220;
-          const h = 18;
+          const h = 22;
           return {
             x: b.x + Math.round((b.w - w) / 2),
             y: b.y + b.h - h,
@@ -186,8 +186,10 @@ export class WindowPool {
             h,
           };
         }
-        const w = Math.min(1140, b.w - 40);
-        const h = 116;
+        const w = Math.min(1260, b.w - 32);
+        // Generous upper clearance for hover window previews, context menu & Add-App picker;
+        // transparent pixels are strictly click-through from frame 0!
+        const h = this.dockHovered ? 420 : 100;
         return {
           x: b.x + Math.round((b.w - w) / 2),
           y: b.y + b.h - h,
@@ -347,8 +349,13 @@ export class WindowPool {
     });
 
     if (!isQuickLook) {
-      win.setAlwaysOnTop(true, view === 'menubar' || view === 'wing-handle' ? 'screen-saver' : 'pop-up-menu');
+      win.setAlwaysOnTop(true, view === 'menubar' || view === 'wing-handle' ? 'pop-up-menu' : 'pop-up-menu');
       win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+    }
+
+    // Start Dock and Split Seam in strict click-through mode from frame 0 so transparent regions NEVER block underlying apps!
+    if (view === 'dock' || view === 'split-seam') {
+      win.setIgnoreMouseEvents(true, { forward: true });
     }
 
     // Keep pre-warmed overlays alive across close events for <8ms re-show
@@ -474,7 +481,10 @@ export class WindowPool {
     const menubar = this.getShellWindow('menubar');
     if (menubar) {
       this.setWindowRect(menubar, this.computeShellBounds('menubar'));
-      if (!expanded) {
+      if (expanded) {
+        // Immediately enable click-through on expanded transparent flanks until cursor hits the bar or Island
+        menubar.setIgnoreMouseEvents(true, { forward: true });
+      } else {
         menubar.setIgnoreMouseEvents(false);
       }
     }

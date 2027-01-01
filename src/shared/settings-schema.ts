@@ -68,6 +68,16 @@ export interface WeatherLocationConfig {
   autoDetect: boolean;
 }
 
+export interface PinnedExternalApp {
+  id: string;
+  name: string;
+  targetPath: string;
+  exe?: string;
+  arguments?: string;
+  workingDir?: string;
+  iconPath?: string;
+}
+
 export interface OosSettings {
   glassBlurPx: number;
   glassAlpha: number;
@@ -82,6 +92,7 @@ export interface OosSettings {
   dockIconSizePx: number;
   dockMagnification: number;
   pinnedDockApps: string[];
+  pinnedExternalApps: PinnedExternalApp[];
   opticalFocusSoftening: boolean;
   forceDarkTitlebars: boolean;
   splitGapPx: number;
@@ -117,6 +128,7 @@ export const DEFAULT_SETTINGS: OosSettings = {
   dockIconSizePx: 44,
   dockMagnification: 1.38,
   pinnedDockApps: ['finder', 'notes', 'calculator', 'activity-settings', 'launchpad'],
+  pinnedExternalApps: [],
   opticalFocusSoftening: true,
   forceDarkTitlebars: true,
   splitGapPx: 12,
@@ -161,6 +173,7 @@ export function mergeSettings(
     return {
       ...base,
       pinnedDockApps: [...base.pinnedDockApps],
+      pinnedExternalApps: (base.pinnedExternalApps ?? []).map((a) => ({ ...a })),
       weatherLocation: { ...base.weatherLocation },
       hooks: { ...base.hooks },
       ambientSound: { ...base.ambientSound },
@@ -180,6 +193,14 @@ export function mergeSettings(
     pinnedDockApps: Array.isArray(patch.pinnedDockApps)
       ? [...patch.pinnedDockApps]
       : [...base.pinnedDockApps],
+    pinnedExternalApps: Array.isArray(patch.pinnedExternalApps)
+      ? patch.pinnedExternalApps
+          .filter(
+            (a): a is PinnedExternalApp =>
+              Boolean(a && typeof a.id === 'string' && typeof a.name === 'string' && typeof a.targetPath === 'string')
+          )
+          .map((a) => ({ ...a }))
+      : (base.pinnedExternalApps ?? []).map((a) => ({ ...a })),
     weatherLocation: {
       ...base.weatherLocation,
       ...(patch.weatherLocation ?? {}),
