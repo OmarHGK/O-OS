@@ -63,7 +63,10 @@ namespace OosBridge
         private const uint ABM_REMOVE = 0x00000001;
         private const uint ABM_QUERYPOS = 0x00000002;
         private const uint ABM_SETPOS = 0x00000003;
+        private const uint ABM_GETSTATE = 0x00000004;
+        private const uint ABM_SETSTATE = 0x0000000A;
         private const uint ABE_TOP = 1;
+        private const int ABS_AUTOHIDE = 0x00000001;
         private const uint WM_USER_APPBAR = 0x0400 + 77;
 
         [StructLayout(LayoutKind.Sequential)]
@@ -230,10 +233,18 @@ namespace OosBridge
         private RECT _originalWorkArea;
         private bool _workAreaModified;
         private bool _taskbarHidden;
+        private bool _taskbarStateSaved;
+        private int _originalTaskbarState;
         private int _reservedTopInset;
         private IntPtr _appBarHwnd = IntPtr.Zero;
         private Form _appBarHost;
         private bool _appBarRegistered;
+
+        public bool IsOwnOrParentPid(uint pid)
+        {
+            if (pid == 0) return false;
+            return pid == _ownPid || (_parentPid != 0 && pid == _parentPid);
+        }
 
         private readonly List<IntPtr> _hooks = new List<IntPtr>();
         private WinEventDelegate _winEventProc;
@@ -782,8 +793,64 @@ namespace OosBridge
         {
             int cmd = visible ? SW_SHOW : SW_HIDE;
             IntPtr primary = FindWindow("Shell_TrayWnd", null);
+
+            // Release/restore Explorer's bottom 40px taskbar AppBar reservation via ABS_AUTOHIDE
+            // so maximized windows span 100% full height down to y=1080 with zero desktop gap!
             if (primary != IntPtr.Zero)
             {
+                try
+                {
+                    if (!visible)
+                    {
+                        APPBARDATA getData = new APPBARDATA
+                        {
+                            cbSize = Marshal.SizeOf(typeof(APPBARDATA)),
+                            hWnd = primary
+                        };
+                        lock (_stateLock)
+                        {
+                            if (!_taskbarStateSaved)
+                            {
+                                _originalTaskbarState = (int)SHAppBarMessage(ABM_GETSTATE, ref getData).ToUInt64();
+                                _taskbarStateSaved = true;
+                            }
+                        }
+
+                        APPBARDATA setHide = new APPBARDATA
+                        {
+                            cbSize = Marshal.SizeOf(typeof(APPBARDATA)),
+                            hWnd = primary,
+                            lParam = (IntPtr)ABS_AUTOHIDE
+                        };
+                        SHAppBarMessage(ABM_SETSTATE, ref setHide);
+                    }
+                    else
+                    {
+                        bool shouldRestoreState = false;
+                        int origState = 0;
+                        lock (_stateLock)
+                        {
+                            if (_taskbarStateSaved)
+                            {
+                                shouldRestoreState = true;
+                                origState = _originalTaskbarState;
+                                _taskbarStateSaved = false;
+                            }
+                        }
+                        if (shouldRestoreState)
+                        {
+                            APPBARDATA setRestore = new APPBARDATA
+                            {
+                                cbSize = Marshal.SizeOf(typeof(APPBARDATA)),
+                                hWnd = primary,
+                                lParam = (IntPtr)origState
+                            };
+                            SHAppBarMessage(ABM_SETSTATE, ref setRestore);
+                        }
+                    }
+                }
+                catch { }
+
                 ShowWindow(primary, cmd);
             }
 
@@ -924,33 +991,35 @@ namespace OosBridge
                         return true;
                     }
 
-                    if (best.Top < minTopY)
+                    if (IsZoomed(hwnd))
                     {
-                        if (IsZoomed(hwnd))
+                        // Re-snap maximized windows that overlap the top bar OR have a bottom gap from old 40px taskbar
+                        bool overlapsTop = best.Top < minTopY - 2;
+                        bool shortBottom = best.Bottom < workArea.Bottom - 16;
+                        if (overlapsTop || shortBottom)
                         {
-                            // Re-snap maximized window to the newly reserved WorkArea so titlebar/tabs sit below MenuBar
                             ShowWindow(hwnd, SW_RESTORE);
                             ShowWindow(hwnd, SW_SHOWMAXIMIZED);
                         }
-                        else if (best.Width > 120 && best.Height > 80)
+                    }
+                    else if (best.Top < minTopY && best.Width > 120 && best.Height > 80)
+                    {
+                        RECT raw;
+                        if (GetWindowRect(hwnd, out raw))
                         {
-                            RECT raw;
-                            if (GetWindowRect(hwnd, out raw))
+                            int deltaY = minTopY - best.Top;
+                            int newY = raw.Top + deltaY;
+                            int maxH = Math.Max(200, workArea.Height);
+                            if (best.Height > maxH)
                             {
-                                int deltaY = minTopY - best.Top;
-                                int newY = raw.Top + deltaY;
-                                int maxH = Math.Max(200, workArea.Height);
-                                if (best.Height > maxH)
-                                {
-                                    RECT comp = CompensateDwmFrame(hwnd, best.Left, minTopY, best.Width, maxH);
-                                    SetWindowPos(hwnd, IntPtr.Zero, comp.Left, comp.Top, comp.Width, comp.Height,
-                                        SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-                                }
-                                else
-                                {
-                                    SetWindowPos(hwnd, IntPtr.Zero, raw.Left, newY, 0, 0,
-                                        SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
-                                }
+                                RECT comp = CompensateDwmFrame(hwnd, best.Left, minTopY, best.Width, maxH);
+                                SetWindowPos(hwnd, IntPtr.Zero, comp.Left, comp.Top, comp.Width, comp.Height,
+                                    SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
+                            }
+                            else
+                            {
+                                SetWindowPos(hwnd, IntPtr.Zero, raw.Left, newY, 0, 0,
+                                    SWP_NOSIZE | SWP_NOZORDER | SWP_NOACTIVATE | SWP_ASYNCWINDOWPOS);
                             }
                         }
                     }
@@ -996,7 +1065,9 @@ namespace OosBridge
                     _workAreaModified = true;
                     _reservedTopInset = safeTop;
                 }
-                // 3. Push any already-open maximized or overlapping windows cleanly below the MenuBar
+                // Brief settle so Explorer finishes processing ABM_SETPOS + SPI_SETWORKAREA before re-snapping
+                Thread.Sleep(60);
+                // 3. Push any already-open maximized or overlapping windows cleanly into the full WorkArea
                 PushOverlappingWindowsBelowTopBar(target.Top, target);
             }
 

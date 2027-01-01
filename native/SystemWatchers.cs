@@ -446,6 +446,28 @@ namespace OosBridge
             uint pid = 0;
             string exe = null;
 
+            // CRITICAL: NEVER treat O-OS's own overlays (Launchpad, Spotlight, Finder, etc.) as a fullscreen game!
+            if (fg != IntPtr.Zero)
+            {
+                GetWindowThreadProcessId(fg, out pid);
+                if (pid != 0)
+                {
+                    if (_windows.IsOwnOrParentPid(pid))
+                    {
+                        return new Dictionary<string, object> { { "isFullscreen", false } };
+                    }
+                    string fgExePath = WindowManager.GetProcessExePath(pid);
+                    exe = !string.IsNullOrEmpty(fgExePath) ? Path.GetFileName(fgExePath) : null;
+                    if (!string.IsNullOrEmpty(exe) &&
+                        (string.Equals(exe, "O-OS.exe", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(exe, "o-os-bridge.exe", StringComparison.OrdinalIgnoreCase) ||
+                         string.Equals(exe, "electron.exe", StringComparison.OrdinalIgnoreCase)))
+                    {
+                        return new Dictionary<string, object> { { "isFullscreen", false } };
+                    }
+                }
+            }
+
             try
             {
                 int quns;
@@ -470,17 +492,11 @@ namespace OosBridge
 
             if (fg != IntPtr.Zero)
             {
-                GetWindowThreadProcessId(fg, out pid);
                 string cls = WindowManager.GetWindowClassName(fg);
                 WindowManager.RECT r = WindowManager.GetBestWindowRect(fg);
                 if (_windows.IsWindowFullscreen(fg, r, cls, pid))
                 {
                     isFs = true;
-                }
-                if (isFs && pid != 0)
-                {
-                    string exePath = WindowManager.GetProcessExePath(pid);
-                    exe = !string.IsNullOrEmpty(exePath) ? Path.GetFileName(exePath) : null;
                 }
             }
 

@@ -367,6 +367,13 @@ class OosMainApp {
     });
 
     this.bridge.onBridgeEvent('system.fullscreenChanged', (state) => {
+      const exeLower = (state.exe || '').toLowerCase();
+      if (
+        state.isFullscreen &&
+        (exeLower === 'o-os.exe' || exeLower === 'electron.exe' || exeLower === 'o-os-bridge.exe')
+      ) {
+        return;
+      }
       this.lastFullscreenState = state;
       this.windowPool.setFullscreen(state.isFullscreen);
       this.workspaceManager.setFullscreen(state.isFullscreen);

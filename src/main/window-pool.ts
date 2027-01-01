@@ -244,7 +244,9 @@ export class WindowPool {
       }
 
       case 'launchpad':
-        return { x: b.x, y: b.y, w: b.w, h: b.h };
+        // Sit cleanly below the 28px Menu Bar so the top-left Launchpad toggle stays clickable
+        // and Windows QUNS_BUSY never mistakes Launchpad for a fullscreen D3D game.
+        return { x: b.x, y: b.y + menuH, w: b.w, h: Math.max(400, b.h - menuH) };
 
       case 'quick-look': {
         const w = Math.min(920, b.w - 120);
