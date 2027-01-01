@@ -166,7 +166,7 @@ export class CosineDockSolver {
     this.paused = paused;
     if (paused) {
       this.stopLoop();
-    } else if (this.pointerX !== null) {
+    } else {
       this.wake();
     }
   }
@@ -193,6 +193,7 @@ export class CosineDockSolver {
   }
 
   setPointerX(clientX: number | null): void {
+    if (this.pointerX === clientX) return;
     this.pointerX = clientX;
     this.wake();
   }
@@ -248,7 +249,7 @@ export class CosineDockSolver {
       node.iconEl.style.transform = `translate3d(0, ${(-liftPx).toFixed(2)}px, 0) scale(${node.scale.toFixed(4)})`;
     });
 
-    if (anyMoving || mx !== null) {
+    if (anyMoving) {
       this.rafId = requestAnimationFrame(this.step);
     } else {
       this.rafId = null;

@@ -66,10 +66,10 @@ const oosApi: OosApi = {
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_TOGGLE_OVERLAY, view),
     setWingPinned: (pinned: boolean) =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_SET_WING_PINNED, pinned),
-    setIslandExpanded: (expanded: boolean, height?: number) =>
-      ipcRenderer.invoke(IPC_CHANNELS.SHELL_SET_ISLAND_EXPANDED, expanded, height),
-    setDockHovered: (hovered: boolean) =>
-      ipcRenderer.invoke(IPC_CHANNELS.SHELL_SET_DOCK_HOVERED, hovered),
+    setIslandExpanded: (expanded: boolean, height?: number, width?: number) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHELL_SET_ISLAND_EXPANDED, expanded, height, width),
+    setDockHovered: (hovered: boolean, expanded?: boolean) =>
+      ipcRenderer.invoke(IPC_CHANNELS.SHELL_SET_DOCK_HOVERED, hovered, expanded),
     openNativeApp: (app: NativeAppViewName, payload?: Record<string, unknown>) =>
       ipcRenderer.invoke(IPC_CHANNELS.SHELL_OPEN_NATIVE_APP, app, payload),
     setFocusTimer: (state: Partial<FocusTimerState>) =>

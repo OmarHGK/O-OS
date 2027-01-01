@@ -227,29 +227,13 @@ class OosMainApp {
 
     await this.bridge.callSafe('hooks.configure', settings.hooks);
 
-    // Hide/show stock Windows taskbar FIRST so Explorer doesn't overwrite SPI_SETWORKAREA afterwards
+    // Hide/show stock Windows taskbar (never mutate top WorkArea so maximized/fullscreen apps fill 100% cleanly)
     await this.bridge.callSafe('taskbar.setVisible', {
       visible: !settings.hideWindowsTaskbar,
     });
 
-    let workAreaApplied = false;
-    let workArea: Rect | undefined;
-
-    if (settings.reserveMenuBarWorkArea) {
-      const res = await this.bridge.callSafe('workarea.reserve', {
-        top: settings.menuBarHeightPx,
-        bottom: 0,
-        left: 0,
-        right: 0,
-      });
-      workAreaApplied = Boolean(res?.applied);
-      workArea = res?.workArea;
-    } else {
-      const res = await this.bridge.callSafe('workarea.restore');
-      workArea = res?.workArea;
-    }
-
-    return { workAreaApplied, workArea };
+    const res = await this.bridge.callSafe('workarea.restore');
+    return { workAreaApplied: false, workArea: res?.workArea };
   }
 
   private async applySettingsUpdate(
@@ -343,7 +327,12 @@ class OosMainApp {
     this.bridge.onBridgeEvent('window.foreground', (win) => {
       this.workspaceManager.handleForegroundWindow(win);
       const settings = this.store.getSettings();
-      if (settings.forceDarkTitlebars && win.pid !== process.pid) {
+      if (
+        settings.forceDarkTitlebars &&
+        win.pid !== 0 &&
+        win.pid !== process.pid &&
+        win.hwnd !== '0x0'
+      ) {
         void this.bridge.callSafe('window.setDarkTitlebar', {
           hwnd: win.hwnd,
           enabled: true,
@@ -644,15 +633,15 @@ class OosMainApp {
 
     ipcMain.handle(
       IPC_CHANNELS.SHELL_SET_ISLAND_EXPANDED,
-      (_e, expanded: boolean, height?: number) => {
-        this.windowPool.setIslandExpanded(Boolean(expanded), height);
+      (_e, expanded: boolean, height?: number, width?: number) => {
+        this.windowPool.setIslandExpanded(Boolean(expanded), height, width);
       }
     );
 
     ipcMain.handle(
       IPC_CHANNELS.SHELL_SET_DOCK_HOVERED,
-      (_e, hovered: boolean) => {
-        this.windowPool.setDockHovered(Boolean(hovered));
+      (_e, hovered: boolean, expanded?: boolean) => {
+        this.windowPool.setDockHovered(Boolean(hovered), expanded);
       }
     );
 
@@ -1260,7 +1249,7 @@ class OosMainApp {
           topLuminance: preset.luminance,
           bottomLuminance: preset.luminance,
           overallLuminance: preset.luminance,
-          recommendedGlassAlpha: 0.6,
+          recommendedGlassAlpha: 0.92,
         };
       }
     );

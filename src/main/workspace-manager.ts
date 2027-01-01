@@ -105,7 +105,14 @@ export class WorkspaceManager {
         workspaceId: owner.id,
         isForeground: rawWin.hwnd === this.foregroundHwnd || rawWin.isForeground,
       };
+      if (rawWin.isForeground) {
+        this.foregroundHwnd = rawWin.hwnd;
+      }
       nextMap.set(rawWin.hwnd, enriched);
+    }
+
+    if (this.foregroundHwnd && !liveExternal.has(this.foregroundHwnd)) {
+      this.foregroundHwnd = null;
     }
 
     // Prune closed windows from workspaces & split slots
@@ -136,6 +143,23 @@ export class WorkspaceManager {
   }
 
   handleForegroundWindow(win: WindowInfo): void {
+    const isDesktopFocus =
+      win.hwnd === '0x0' ||
+      win.hwnd === '0x00000000' ||
+      win.hwnd === '0x0000000000000000' ||
+      win.className === 'Progman' ||
+      win.className === 'WorkerW' ||
+      (win.pid === 0 && !win.exe);
+
+    if (isDesktopFocus) {
+      this.foregroundHwnd = null;
+      for (const existing of this.trackedWindows.values()) {
+        existing.isForeground = false;
+      }
+      this.recomputeLayoutMode();
+      return;
+    }
+
     if (!this.isExternalWindow(win)) {
       return;
     }

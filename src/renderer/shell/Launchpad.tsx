@@ -235,7 +235,7 @@ export function Launchpad(): React.ReactElement {
       onMouseDown={(e) => {
         if (e.target === e.currentTarget) dismiss();
       }}
-      className="flex h-full w-full flex-col items-center justify-between bg-black/50 px-8 py-12 backdrop-blur-2xl select-none"
+      className="flex h-full w-full flex-col items-center justify-between bg-[#06080e]/78 px-8 pt-12 pb-10 backdrop-blur-2xl select-none"
       style={{
         opacity: entered ? 1 : 0,
         transform: entered ? 'scale(1)' : 'scale(1.04)',
@@ -246,7 +246,7 @@ export function Launchpad(): React.ReactElement {
       {/* Top Monochrome Search & Category Filter */}
       <div className="flex w-full max-w-3xl flex-col items-center gap-4">
         <div className="glass flex w-full max-w-[340px] items-center gap-2.5 rounded-full px-4 py-2">
-          <Search className="h-4 w-4 shrink-0 text-white/48" strokeWidth={1.7} />
+          <Search className="h-4 w-4 shrink-0 text-white/65" strokeWidth={1.7} />
           <input
             ref={searchRef}
             type="text"
@@ -258,13 +258,13 @@ export function Launchpad(): React.ReactElement {
               }
             }}
             placeholder="Search applications..."
-            className="w-full bg-transparent text-[13px] text-white/95 placeholder-white/40 outline-none"
+            className="w-full bg-transparent text-[13px] text-white/95 placeholder-white/55 outline-none"
           />
           {query && (
             <button
               type="button"
               onClick={() => setQuery('')}
-              className="rounded-full p-0.5 text-white/45 transition hover:text-white"
+              className="rounded-full p-0.5 text-white/65 transition hover:text-white"
               aria-label="Clear search"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.8} />
@@ -282,8 +282,8 @@ export function Launchpad(): React.ReactElement {
                 onClick={() => setActiveCategory(cat)}
                 className={`rounded-full px-3 py-1 transition ${
                   active
-                    ? 'bg-white/16 font-medium text-white'
-                    : 'bg-white/[0.04] text-white/55 hover:bg-white/[0.09] hover:text-white/90'
+                    ? 'bg-white/20 font-medium text-white'
+                    : 'bg-white/[0.08] text-white/75 hover:bg-white/[0.14] hover:text-white'
                 }`}
               >
                 {cat}
@@ -391,7 +391,7 @@ export function Launchpad(): React.ReactElement {
             ))}
           </div>
         )}
-        <div className="mono text-[11px] text-white/38">
+        <div className="mono text-[11px] text-white/60">
           Press ESC or click outside to close
         </div>
       </div>

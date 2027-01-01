@@ -818,8 +818,8 @@ export interface OosApi {
     closeOverlay: (view: OverlayViewName) => Promise<void>;
     toggleOverlay: (view: OverlayViewName) => Promise<boolean>;
     setWingPinned: (pinned: boolean) => Promise<boolean>;
-    setIslandExpanded: (expanded: boolean, height?: number) => Promise<void>;
-    setDockHovered: (hovered: boolean) => Promise<void>;
+    setIslandExpanded: (expanded: boolean, height?: number, width?: number) => Promise<void>;
+    setDockHovered: (hovered: boolean, expanded?: boolean) => Promise<void>;
     openNativeApp: (
       app: NativeAppViewName,
       payload?: Record<string, unknown>

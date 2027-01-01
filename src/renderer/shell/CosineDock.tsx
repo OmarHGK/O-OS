@@ -29,7 +29,6 @@ import {
   getOos,
   NATIVE_OOS_APPS,
   type NativeDockAppId,
-  toAssetUrl,
 } from '../lib/oos-helpers';
 
 interface DockEntry {
@@ -43,6 +42,7 @@ interface DockEntry {
   iconPath?: string | null;
   windows: WindowInfo[];
   status: 'active' | 'minimized' | 'idle';
+  isForeground: boolean;
 }
 
 interface ContextMenuState {
@@ -98,7 +98,6 @@ export function CosineDock(): React.ReactElement {
   const [isFullscreen, setIsFullscreen] = useState(false);
   const [dockSummoned, setDockSummoned] = useState(false);
   const [hoveredKey, setHoveredKey] = useState<string | null>(null);
-  const [thumbnails, setThumbnails] = useState<Record<string, string>>({});
   const [iconCache, setIconCache] = useState<Record<string, string>>({});
 
   // Effortless Add/Pin App Picker & Right-Click Context Menu
@@ -151,6 +150,13 @@ export function CosineDock(): React.ReactElement {
     if (!oos) return;
 
     void oos.shell.getSettings().then(setSettings).catch(() => {});
+    void oos.shell
+      .getWorkspaces()
+      .then((res) => {
+        const activeWs = res.workspaces.find((w) => w.id === res.activeWorkspaceId);
+        if (activeWs) setLayoutMode(activeWs.layoutMode);
+      })
+      .catch(() => {});
     void oos.windows
       .list({ includeMinimized: true, includeThumbnails: false })
       .then(setWindows)
@@ -160,12 +166,31 @@ export function CosineDock(): React.ReactElement {
       .then((fs) => setIsFullscreen(fs.isFullscreen))
       .catch(() => {});
 
+    const resetTransientDockState = () => {
+      if (summonLeaveTimerRef.current !== null) {
+        window.clearTimeout(summonLeaveTimerRef.current);
+        summonLeaveTimerRef.current = null;
+      }
+      if (hoverClearTimerRef.current !== null) {
+        window.clearTimeout(hoverClearTimerRef.current);
+        hoverClearTimerRef.current = null;
+      }
+      setPickerOpen(false);
+      setContextMenu(null);
+      setHoveredKey(null);
+      setDockSummoned(false);
+      solver.setPointerX(null);
+      ignoringMouseRef.current = true;
+      void oos.appWindow.setIgnoreMouseEvents(true, true).catch(() => {});
+    };
+
     const unsubs = [
       oos.onEvent('settings.changed', setSettings),
       oos.onEvent('window.listChanged', ({ windows: next }) => setWindows(next)),
       oos.onEvent('window.foreground', (fg) => {
+        const fgHwnd = fg?.hwnd ?? '';
         setWindows((prev) =>
-          prev.map((w) => ({ ...w, isForeground: w.hwnd === fg.hwnd }))
+          prev.map((w) => ({ ...w, isForeground: Boolean(fgHwnd) && w.hwnd === fgHwnd }))
         );
       }),
       oos.onEvent('window.minimized', ({ hwnd, isMinimized }) => {
@@ -175,17 +200,22 @@ export function CosineDock(): React.ReactElement {
       }),
       oos.onEvent('layout.changed', ({ mode }) => {
         setLayoutMode(mode);
-        if (mode === 'desktop' || mode === 'minimized') {
+        if (mode === 'maximized' || mode === 'fullscreen') {
+          resetTransientDockState();
+        } else if (mode === 'desktop' || mode === 'minimized') {
           setDockSummoned(false);
         }
       }),
       oos.onEvent('system.fullscreenChanged', ({ isFullscreen: fs }) => {
         setIsFullscreen(fs);
+        if (fs) {
+          resetTransientDockState();
+        }
       }),
     ];
 
     return () => unsubs.forEach((u) => u());
-  }, [oos]);
+  }, [oos, solver]);
 
   // Load installed apps whenever picker opens
   useEffect(() => {
@@ -197,14 +227,23 @@ export function CosineDock(): React.ReactElement {
     return () => cancelAnimationFrame(raf);
   }, [pickerOpen, oos]);
 
-  // Expand Dock window height whenever hovering an item, opening picker, or opening context menu
-  const needsExpandedCanvas =
-    dockSummoned || hoveredKey !== null || pickerOpen || contextMenu !== null;
+  // Smart Auto-Dissolve in Split View (Maximized & Fullscreen hide Dock completely in WindowPool)
+  const isTucked =
+    settings.dockAutoDissolve &&
+    layoutMode === 'split' &&
+    !pickerOpen &&
+    contextMenu === null;
+  const isDockVisible = !isTucked || dockSummoned;
+
+  // Expand Dock BrowserWindow height to 420px ONLY when Pin-App picker or right-click menu is open.
+  // Split View thread summon undissolves to the fixed 128px base Dock canvas (expanded = false).
+  const isOverlayOpen = pickerOpen || contextMenu !== null;
+  const isSummonedOrOverlay = isOverlayOpen || (isTucked && dockSummoned);
 
   useEffect(() => {
     if (!oos) return;
-    void oos.shell.setDockHovered(needsExpandedCanvas).catch(() => {});
-  }, [oos, needsExpandedCanvas]);
+    void oos.shell.setDockHovered(isSummonedOrOverlay, isOverlayOpen).catch(() => {});
+  }, [oos, isSummonedOrOverlay, isOverlayOpen]);
 
   // Dismiss picker/menu on Escape
   useEffect(() => {
@@ -242,23 +281,6 @@ export function CosineDock(): React.ReactElement {
         .catch(() => {});
     }
   }, [oos, windows, settings.pinnedExternalApps]);
-
-  const requestThumbnail = useCallback(
-    (hwnd: string) => {
-      if (!oos) return;
-      void oos.windows
-        .getThumbnail(hwnd)
-        .then((dataUrl) => {
-          if (dataUrl) {
-            setThumbnails((prev) =>
-              prev[hwnd] === dataUrl ? prev : { ...prev, [hwnd]: dataUrl }
-            );
-          }
-        })
-        .catch(() => {});
-    },
-    [oos]
-  );
 
   // Persist pinned apps cleanly via settings
   const savePinnedState = useCallback(
@@ -363,9 +385,12 @@ export function CosineDock(): React.ReactElement {
     [settings.pinnedDockApps, settings.pinnedExternalApps, savePinnedState]
   );
 
-  // Build unified Dock entries: pinned native O-OS apps + pinned external Windows apps + unpinned running apps
-  const { dockEntries, minimizedWindows } = useMemo(() => {
-    const entries: DockEntry[] = [];
+  // Build clean 1-icon-per-app Dock entries:
+  // Pinned apps (O-OS native + pinned external Windows apps) separated from unpinned running Windows apps
+  const { pinnedEntries, runningUnpinnedEntries } = useMemo(() => {
+    const pinned: DockEntry[] = [];
+    const runningUnpinned: DockEntry[] = [];
+
     const nativePinnedIds: NativeDockAppId[] = (settings.pinnedDockApps ?? []).filter(
       (id): id is NativeDockAppId => NATIVE_OOS_APPS.some((a) => a.id === id)
     );
@@ -374,17 +399,18 @@ export function CosineDock(): React.ReactElement {
     for (const id of nativePinnedIds) {
       const spec = NATIVE_OOS_APPS.find((a) => a.id === id);
       if (!spec) continue;
-      entries.push({
+      pinned.push({
         key: `native:${id}`,
         name: spec.name,
         nativeId: id,
         isPinned: true,
         windows: [],
         status: 'idle',
+        isForeground: false,
       });
     }
 
-    // Group non-O-OS live windows by lowercase exe name
+    // Group non-O-OS live windows strictly 1 icon per app (by lowercase exe name)
     const groups = new Map<string, WindowInfo[]>();
     for (const win of windows) {
       const exeLower = (win.exe || '').toLowerCase();
@@ -399,7 +425,7 @@ export function CosineDock(): React.ReactElement {
 
     const claimedExeKeys = new Set<string>();
 
-    // Add pinned external Windows apps (merged with matching running windows!)
+    // Add pinned external Windows apps (merged with matching running windows)
     for (const ext of settings.pinnedExternalApps ?? []) {
       const matchKey = normalizeMatchKey(ext.exe, ext.targetPath);
       const matchingWins =
@@ -411,6 +437,7 @@ export function CosineDock(): React.ReactElement {
       }
       const hasVisible = matchingWins.some((w) => !w.isMinimized);
       const anyMinimized = matchingWins.some((w) => w.isMinimized);
+      const isForeground = matchingWins.some((w) => w.isForeground && !w.isMinimized);
       const primary = matchingWins[0];
       const resolvedIcon =
         ext.iconPath ||
@@ -418,7 +445,7 @@ export function CosineDock(): React.ReactElement {
         iconCache[ext.targetPath] ||
         (primary?.exePath ? iconCache[primary.exePath] : undefined);
 
-      entries.push({
+      pinned.push({
         key: `pinned:${ext.id}`,
         name: ext.name,
         pinnedExternal: ext,
@@ -428,6 +455,7 @@ export function CosineDock(): React.ReactElement {
         iconPath: resolvedIcon,
         windows: matchingWins,
         status: hasVisible ? 'active' : anyMinimized ? 'minimized' : 'idle',
+        isForeground,
       });
     }
 
@@ -437,10 +465,11 @@ export function CosineDock(): React.ReactElement {
       const primary = groupWins[0];
       const hasVisible = groupWins.some((w) => !w.isMinimized);
       const anyMinimized = groupWins.some((w) => w.isMinimized);
+      const isForeground = groupWins.some((w) => w.isForeground && !w.isMinimized);
       const resolvedIcon =
         primary.iconPath || (primary.exePath ? iconCache[primary.exePath] : undefined);
 
-      entries.push({
+      runningUnpinned.push({
         key: `exe:${exeLower}`,
         name: cleanExeLabel(primary.exe),
         isPinned: false,
@@ -449,29 +478,12 @@ export function CosineDock(): React.ReactElement {
         iconPath: resolvedIcon,
         windows: groupWins,
         status: hasVisible ? 'active' : anyMinimized ? 'minimized' : 'idle',
+        isForeground,
       });
     });
 
-    const minWins = windows.filter((w) => w.isMinimized);
-    return { dockEntries: entries, minimizedWindows: minWins };
+    return { pinnedEntries: pinned, runningUnpinnedEntries: runningUnpinned };
   }, [settings.pinnedDockApps, settings.pinnedExternalApps, windows, iconCache]);
-
-  // Pre-fetch thumbnails for minimized windows in the right-side tray
-  useEffect(() => {
-    for (const win of minimizedWindows) {
-      if (!win.thumbnailDataUrl && !thumbnails[win.hwnd]) {
-        requestThumbnail(win.hwnd);
-      }
-    }
-  }, [minimizedWindows, thumbnails, requestThumbnail]);
-
-  // Smart Auto-Dissolve in Split View or Maximized mode
-  const isTucked =
-    settings.dockAutoDissolve &&
-    (layoutMode === 'split' || layoutMode === 'maximized') &&
-    !pickerOpen &&
-    contextMenu === null;
-  const isDockVisible = !isTucked || dockSummoned;
 
   // Strict transparent click-through so empty canvas around Dock NEVER blocks clicks on underlying apps
   useEffect(() => {
@@ -510,19 +522,14 @@ export function CosineDock(): React.ReactElement {
 
       const overDock =
         isDockVisible &&
-        hitRect(
-          dockRef.current?.getBoundingClientRect(),
-          x,
-          y,
-          12,
-          hoveredKey ? 210 : 24,
-          14
-        );
+        hitRect(dockRef.current?.getBoundingClientRect(), x, y, 12, 34, 14);
 
       setIgnore(!(overThread || overDock || overPicker || overMenu));
     };
 
     const onMouseLeave = () => {
+      solver.setPointerX(null);
+      setHoveredKey(null);
       if (!pickerOpen && contextMenu === null) {
         setIgnore(true);
       }
@@ -534,22 +541,25 @@ export function CosineDock(): React.ReactElement {
       window.removeEventListener('mousemove', onMouseMove);
       document.documentElement.removeEventListener('mouseleave', onMouseLeave);
     };
-  }, [oos, isTucked, dockSummoned, isDockVisible, hoveredKey, pickerOpen, contextMenu]);
+  }, [oos, solver, isTucked, dockSummoned, isDockVisible, pickerOpen, contextMenu]);
 
   const handleSummonEnter = () => {
     if (summonLeaveTimerRef.current !== null) {
       window.clearTimeout(summonLeaveTimerRef.current);
       summonLeaveTimerRef.current = null;
     }
-    if (!dockSummoned) {
+    if (isTucked && !dockSummoned) {
       setDockSummoned(true);
     }
   };
 
   const handleSummonLeave = () => {
     solver.setPointerX(null);
-    if (hoverClearTimerRef.current !== null) window.clearTimeout(hoverClearTimerRef.current);
-    hoverClearTimerRef.current = window.setTimeout(() => setHoveredKey(null), 160);
+    if (hoverClearTimerRef.current !== null) {
+      window.clearTimeout(hoverClearTimerRef.current);
+      hoverClearTimerRef.current = null;
+    }
+    setHoveredKey(null);
 
     if (isTucked && !pickerOpen && contextMenu === null) {
       if (summonLeaveTimerRef.current !== null) {
@@ -561,15 +571,12 @@ export function CosineDock(): React.ReactElement {
     }
   };
 
-  const handleSlotEnter = (entry: DockEntry) => {
+  const handleSlotEnter = (entryKey: string) => {
     if (hoverClearTimerRef.current !== null) {
       window.clearTimeout(hoverClearTimerRef.current);
       hoverClearTimerRef.current = null;
     }
-    setHoveredKey(entry.key);
-    for (const w of entry.windows) {
-      requestThumbnail(w.hwnd);
-    }
+    setHoveredKey(entryKey);
   };
 
   const handleEntryClick = (entry: DockEntry) => {
@@ -585,16 +592,23 @@ export function CosineDock(): React.ReactElement {
     }
 
     if (entry.windows.length > 0) {
-      const target = entry.windows[0];
       if (!oos) return;
-      if (target.isMinimized) {
-        void oos.windows
-          .restore(target.hwnd)
-          .then(() => oos.windows.focus(target.hwnd))
-          .catch(() => {});
-      } else {
-        void oos.windows.focus(target.hwnd).catch(() => {});
+      // Classic Dock toggle: foreground -> minimize; background -> focus; minimized -> restore & focus
+      const foregroundWin = entry.windows.find((w) => w.isForeground && !w.isMinimized);
+      if (foregroundWin) {
+        void oos.windows.minimize(foregroundWin.hwnd).catch(() => {});
+        return;
       }
+      const visibleWin = entry.windows.find((w) => !w.isMinimized);
+      if (visibleWin) {
+        void oos.windows.focus(visibleWin.hwnd).catch(() => {});
+        return;
+      }
+      const target = entry.windows[0];
+      void oos.windows
+        .restore(target.hwnd)
+        .then(() => oos.windows.focus(target.hwnd))
+        .catch(() => {});
       return;
     }
 
@@ -620,25 +634,6 @@ export function CosineDock(): React.ReactElement {
     setPickerOpen(false);
     setHoveredKey(null);
     setContextMenu({ entry, x: e.clientX });
-  };
-
-  const handleRestoreWindow = (e: React.MouseEvent, win: WindowInfo) => {
-    e.stopPropagation();
-    if (!oos) {
-      setWindows((prev) =>
-        prev.map((w) => (w.hwnd === win.hwnd ? { ...w, isMinimized: false } : w))
-      );
-      return;
-    }
-    if (win.isMinimized) {
-      void oos.windows
-        .restore(win.hwnd)
-        .then(() => oos.windows.focus(win.hwnd))
-        .catch(() => {});
-    } else {
-      void oos.windows.focus(win.hwnd).catch(() => {});
-    }
-    setHoveredKey(null);
   };
 
   const handleCloseWindow = (e: React.MouseEvent, hwnd: string) => {
@@ -713,28 +708,28 @@ export function CosineDock(): React.ReactElement {
             animation: 'oosFadeUp 200ms cubic-bezier(0.16, 1, 0.3, 1)',
           }}
         >
-          <div className="flex items-center justify-between border-b border-white/[0.08] px-3.5 py-2.5">
+          <div className="flex items-center justify-between border-b border-white/[0.12] px-3.5 py-2.5">
             <span className="font-medium text-white/95">Pin Apps to Dock</span>
             <button
               type="button"
               onClick={() => setPickerOpen(false)}
-              className="flex h-6 w-6 items-center justify-center rounded-lg text-white/55 transition hover:bg-white/10 hover:text-white"
+              className="flex h-6 w-6 items-center justify-center rounded-lg text-white/75 transition hover:bg-white/12 hover:text-white"
               aria-label="Close app picker"
             >
               <X className="h-3.5 w-3.5" strokeWidth={1.8} />
             </button>
           </div>
 
-          <div className="border-b border-white/[0.06] px-3 py-2">
-            <div className="flex items-center gap-2 rounded-xl border border-white/[0.08] bg-white/[0.05] px-2.5 py-1.5">
-              <Search className="h-3.5 w-3.5 shrink-0 text-white/45" strokeWidth={1.7} />
+          <div className="border-b border-white/[0.10] px-3 py-2">
+            <div className="flex items-center gap-2 rounded-xl border border-white/[0.14] bg-white/[0.08] px-2.5 py-1.5">
+              <Search className="h-3.5 w-3.5 shrink-0 text-white/68" strokeWidth={1.7} />
               <input
                 ref={pickerInputRef}
                 type="text"
                 value={pickerQuery}
                 onChange={(e) => setPickerQuery(e.target.value)}
                 placeholder="Search installed apps (Chrome, VS Code, Discord...)"
-                className="w-full bg-transparent text-[12px] text-white/95 placeholder-white/38 outline-none select-text"
+                className="w-full bg-transparent text-[12px] text-white/95 placeholder-white/55 outline-none select-text"
               />
             </div>
           </div>
@@ -743,7 +738,7 @@ export function CosineDock(): React.ReactElement {
             {/* Built-in O-OS Native Apps */}
             {!pickerQuery.trim() && (
               <div className="space-y-1.5">
-                <div className="px-1 text-[11px] font-medium uppercase tracking-wider text-white/40">
+                <div className="px-1 text-[11px] font-medium uppercase tracking-wider text-white/65">
                   O-OS Apps
                 </div>
                 <div className="grid grid-cols-2 gap-1.5">
@@ -754,7 +749,7 @@ export function CosineDock(): React.ReactElement {
                         key={app.id}
                         type="button"
                         onClick={() => togglePinNative(app.id)}
-                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.07] bg-white/[0.04] px-2.5 py-1.5 text-left transition hover:bg-white/[0.10]"
+                        className="flex items-center justify-between gap-2 rounded-xl border border-white/[0.12] bg-white/[0.06] px-2.5 py-1.5 text-left transition hover:bg-white/[0.14]"
                       >
                         <div className="flex min-w-0 items-center gap-2">
                           <AppIconTile
@@ -763,12 +758,12 @@ export function CosineDock(): React.ReactElement {
                             sizeClass="w-6 h-6 shrink-0"
                             roundedClass="rounded-[7px]"
                           />
-                          <span className="truncate text-white/90">{app.name}</span>
+                          <span className="truncate text-white/95">{app.name}</span>
                         </div>
                         {pinned ? (
-                          <Check className="h-3.5 w-3.5 shrink-0 text-white/85" strokeWidth={2} />
+                          <Check className="h-3.5 w-3.5 shrink-0 text-white/95" strokeWidth={2} />
                         ) : (
-                          <Plus className="h-3.5 w-3.5 shrink-0 text-white/40" strokeWidth={1.8} />
+                          <Plus className="h-3.5 w-3.5 shrink-0 text-white/65" strokeWidth={1.8} />
                         )}
                       </button>
                     );
@@ -779,11 +774,11 @@ export function CosineDock(): React.ReactElement {
 
             {/* Installed Windows Start Menu Apps */}
             <div className="space-y-1.5">
-              <div className="px-1 text-[11px] font-medium uppercase tracking-wider text-white/40">
+              <div className="px-1 text-[11px] font-medium uppercase tracking-wider text-white/65">
                 Installed Windows Apps
               </div>
               {pickerApps.length === 0 ? (
-                <div className="px-2 py-4 text-center text-white/45">
+                <div className="px-2 py-4 text-center text-white/65">
                   No matching installed apps found. You can also right-click any running app on the Dock or drag an .exe onto the Dock.
                 </div>
               ) : (
@@ -821,9 +816,9 @@ export function CosineDock(): React.ReactElement {
                             roundedClass="rounded-[8px]"
                           />
                           <div className="min-w-0">
-                            <div className="truncate font-medium text-white/92">{app.name}</div>
+                            <div className="truncate font-medium text-white/95">{app.name}</div>
                             {app.category && (
-                              <div className="truncate text-[11px] text-white/42">
+                              <div className="truncate text-[11px] text-white/62">
                                 {app.category}
                               </div>
                             )}
@@ -832,8 +827,8 @@ export function CosineDock(): React.ReactElement {
                         <span
                           className={`flex shrink-0 items-center gap-1 rounded-full px-2.5 py-0.5 text-[11px] font-medium ${
                             pinned
-                              ? 'bg-white/18 text-white'
-                              : 'bg-white/[0.06] text-white/65'
+                              ? 'bg-white/20 text-white'
+                              : 'bg-white/[0.10] text-white/80'
                           }`}
                         >
                           {pinned ? (
@@ -863,7 +858,7 @@ export function CosineDock(): React.ReactElement {
           className="glass pointer-events-auto fixed bottom-[86px] z-50 w-[196px] -translate-x-1/2 space-y-0.5 rounded-[16px] p-1.5 text-[12px]"
           style={{ left: `${Math.max(110, Math.min(window.innerWidth - 110, contextMenu.x))}px` }}
         >
-          <div className="truncate border-b border-white/[0.07] px-2.5 py-1.5 text-[11px] font-medium text-white/50">
+          <div className="truncate border-b border-white/[0.12] px-2.5 py-1.5 text-[11px] font-medium text-white/75">
             {contextMenu.entry.name}
           </div>
 
@@ -988,7 +983,7 @@ export function CosineDock(): React.ReactElement {
         />
       </div>
 
-      {/* Main Floating Cosine-Wave Glass Dock + Add App Button + Right-Side Minimized Thumbnail Tray */}
+      {/* Main Floating Cosine-Wave Smoked Obsidian Dock (1 crisp icon per app) */}
       <nav
         ref={dockRef}
         aria-label="O-OS Dock"
@@ -1002,7 +997,7 @@ export function CosineDock(): React.ReactElement {
         style={{
           pointerEvents: isDockVisible ? 'auto' : 'none',
           opacity: isDockVisible ? 1 : 0,
-          borderColor: dragOverDock ? 'rgba(255, 255, 255, 0.42)' : undefined,
+          borderColor: dragOverDock ? 'rgba(255, 255, 255, 0.48)' : undefined,
           transform: isDockVisible
             ? 'translate3d(0, 0, 0) scale(1)'
             : 'translate3d(0, 64px, 0) scale(0.92)',
@@ -1011,7 +1006,8 @@ export function CosineDock(): React.ReactElement {
             'opacity 380ms cubic-bezier(0.16, 1, 0.3, 1), transform 460ms cubic-bezier(0.16, 1, 0.3, 1), filter 360ms cubic-bezier(0.16, 1, 0.3, 1), border-color 180ms ease',
         }}
       >
-        {dockEntries.map((entry) => {
+        {/* Pinned Apps (O-OS native + pinned external Windows apps) */}
+        {pinnedEntries.map((entry) => {
           const isHovered = hoveredKey === entry.key && !pickerOpen && !contextMenu;
           return (
             <DockSlotItem
@@ -1019,111 +1015,37 @@ export function CosineDock(): React.ReactElement {
               id={entry.key}
               widthPx={slotSizePx}
               solver={solver}
-              onMouseEnter={() => handleSlotEnter(entry)}
+              onMouseEnter={() => handleSlotEnter(entry.key)}
               popover={
-                entry.windows.length > 0 ? (
-                  <div
-                    className="glass absolute bottom-[68px] left-1/2 z-50 w-[290px] max-w-[340px] space-y-2 rounded-[20px] p-2.5 text-[12px]"
-                    style={{
-                      opacity: isHovered ? 1 : 0,
-                      pointerEvents: isHovered ? 'auto' : 'none',
-                      transform: isHovered
-                        ? 'translate(-50%, 0) scale(1)'
-                        : 'translate(-50%, 8px) scale(0.96)',
-                      transition:
-                        'opacity 220ms cubic-bezier(0.16, 1, 0.3, 1), transform 240ms cubic-bezier(0.16, 1, 0.3, 1)',
-                    }}
-                  >
-                    <div className="flex items-center justify-between px-1">
-                      <span className="truncate font-medium text-white/92">{entry.name}</span>
-                      <span className="mono text-[11px] text-white/42">
-                        {entry.windows.length} {entry.windows.length === 1 ? 'win' : 'wins'}
-                      </span>
-                    </div>
-                    <div
-                      className={`grid gap-2 ${
-                        entry.windows.length > 1 ? 'grid-cols-2' : 'grid-cols-1'
-                      }`}
-                    >
-                      {entry.windows.slice(0, 4).map((win) => {
-                        const previewSrc =
-                          thumbnails[win.hwnd] || toAssetUrl(win.thumbnailDataUrl);
-                        return (
-                          <div
-                            key={win.hwnd}
-                            role="button"
-                            tabIndex={0}
-                            onClick={(e) => handleRestoreWindow(e, win)}
-                            onKeyDown={(e) => {
-                              if (e.key === 'Enter') {
-                                handleRestoreWindow(
-                                  e as unknown as React.MouseEvent,
-                                  win
-                                );
-                              }
-                            }}
-                            className="group/card cursor-pointer space-y-1.5 rounded-xl border border-white/[0.09] bg-white/[0.05] p-1.5 transition hover:border-white/25 hover:bg-white/[0.10]"
-                          >
-                            <div className="flex items-center justify-between gap-1 px-0.5">
-                              <span className="truncate text-[11px] text-white/85">
-                                {win.title || entry.name}
-                              </span>
-                              <button
-                                type="button"
-                                onClick={(e) => handleCloseWindow(e, win.hwnd)}
-                                className="rounded p-0.5 text-white/38 transition hover:bg-white/15 hover:text-white"
-                                title="Close window"
-                              >
-                                <X className="h-3 w-3" strokeWidth={1.8} />
-                              </button>
-                            </div>
-                            <div className="aspect-[16/10] w-full overflow-hidden rounded-lg border border-white/[0.08] bg-[#0a0d15]">
-                              {previewSrc ? (
-                                <img
-                                  src={previewSrc}
-                                  alt={win.title}
-                                  className="h-full w-full object-cover"
-                                />
-                              ) : (
-                                <div className="flex h-full w-full flex-col justify-center gap-1.5 p-2.5">
-                                  <div className="h-1.5 w-12 rounded bg-white/25" />
-                                  <div className="h-1.5 w-20 rounded bg-white/12" />
-                                  <div className="h-1.5 w-14 rounded bg-white/10" />
-                                </div>
-                              )}
-                            </div>
-                          </div>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ) : (
-                  <div
-                    className="glass pointer-events-none absolute bottom-[64px] left-1/2 z-50 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] text-white/92"
-                    style={{
-                      opacity: isHovered ? 1 : 0,
-                      transform: isHovered
-                        ? 'translate(-50%, 0) scale(1)'
-                        : 'translate(-50%, 6px) scale(0.95)',
-                      transition:
-                        'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-                    }}
-                  >
-                    {entry.name}
-                  </div>
-                )
+                <div
+                  className="glass pointer-events-none absolute bottom-[62px] left-1/2 z-50 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium text-white/95"
+                  style={{
+                    opacity: isHovered ? 1 : 0,
+                    transform: isHovered
+                      ? 'translate(-50%, 0) scale(1)'
+                      : 'translate(-50%, 6px) scale(0.95)',
+                    transition:
+                      'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  }}
+                >
+                  {entry.name}
+                </div>
               }
               indicator={
                 <div className="flex h-[8px] items-center justify-center">
-                  {entry.status === 'active' ? (
+                  {entry.isForeground ? (
                     <span
-                      className="h-[2.5px] w-2.5 rounded-full bg-white/92"
-                      style={{ boxShadow: '0 0 8px rgba(255, 255, 255, 0.72)' }}
-                      title="Active"
+                      className="h-[3.5px] w-3.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.95)]"
+                      title="Active window"
+                    />
+                  ) : entry.status === 'active' ? (
+                    <span
+                      className="h-[4px] w-[4px] rounded-full bg-white/90"
+                      title="Running"
                     />
                   ) : entry.status === 'minimized' ? (
                     <span
-                      className="h-[5px] w-[5px] rounded-full border border-white/70 bg-transparent"
+                      className="h-[4px] w-[4px] rounded-full bg-amber-300/90"
                       title="Minimized"
                     />
                   ) : null}
@@ -1136,7 +1058,78 @@ export function CosineDock(): React.ReactElement {
                 onContextMenu={(e) => handleEntryContextMenu(e, entry)}
                 className="block cursor-pointer outline-none"
                 aria-label={entry.name}
-                title={`${entry.name} (Right-click to pin/unpin)`}
+                title={`${entry.name} (Right-click for options)`}
+              >
+                <AppIconTile
+                  name={entry.name}
+                  nativeId={entry.nativeId}
+                  iconPath={entry.iconPath}
+                  sizeClass="w-[40px] h-[40px]"
+                  roundedClass="rounded-[12px]"
+                />
+              </button>
+            </DockSlotItem>
+          );
+        })}
+
+        {/* Crisp 1px vertical divider between pinned apps and unpinned running Windows apps */}
+        {pinnedEntries.length > 0 && runningUnpinnedEntries.length > 0 && (
+          <div className="mx-0.5 mb-[8px] h-7 w-px shrink-0 bg-white/22" />
+        )}
+
+        {/* Unpinned Running Windows Apps (strictly 1 icon per app) */}
+        {runningUnpinnedEntries.map((entry) => {
+          const isHovered = hoveredKey === entry.key && !pickerOpen && !contextMenu;
+          return (
+            <DockSlotItem
+              key={entry.key}
+              id={entry.key}
+              widthPx={slotSizePx}
+              solver={solver}
+              onMouseEnter={() => handleSlotEnter(entry.key)}
+              popover={
+                <div
+                  className="glass pointer-events-none absolute bottom-[62px] left-1/2 z-50 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium text-white/95"
+                  style={{
+                    opacity: isHovered ? 1 : 0,
+                    transform: isHovered
+                      ? 'translate(-50%, 0) scale(1)'
+                      : 'translate(-50%, 6px) scale(0.95)',
+                    transition:
+                      'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  }}
+                >
+                  {entry.name}
+                </div>
+              }
+              indicator={
+                <div className="flex h-[8px] items-center justify-center">
+                  {entry.isForeground ? (
+                    <span
+                      className="h-[3.5px] w-3.5 rounded-full bg-white shadow-[0_0_10px_rgba(255,255,255,0.95)]"
+                      title="Active window"
+                    />
+                  ) : entry.status === 'active' ? (
+                    <span
+                      className="h-[4px] w-[4px] rounded-full bg-white/90"
+                      title="Running"
+                    />
+                  ) : entry.status === 'minimized' ? (
+                    <span
+                      className="h-[4px] w-[4px] rounded-full bg-amber-300/90"
+                      title="Minimized"
+                    />
+                  ) : null}
+                </div>
+              }
+            >
+              <button
+                type="button"
+                onClick={() => handleEntryClick(entry)}
+                onContextMenu={(e) => handleEntryContextMenu(e, entry)}
+                className="block cursor-pointer outline-none"
+                aria-label={entry.name}
+                title={`${entry.name} (Right-click to pin)`}
               >
                 <AppIconTile
                   name={entry.name}
@@ -1151,15 +1144,15 @@ export function CosineDock(): React.ReactElement {
         })}
 
         {/* Effortless "+ Add App to Dock" Trigger */}
-        <div className="mx-0.5 mb-[8px] h-7 w-px shrink-0 bg-white/12" />
+        <div className="mx-0.5 mb-[8px] h-7 w-px shrink-0 bg-white/22" />
         <DockSlotItem
           id="dock:add-app"
           widthPx={slotSizePx}
           solver={solver}
-          onMouseEnter={() => setHoveredKey('dock:add-app')}
+          onMouseEnter={() => handleSlotEnter('dock:add-app')}
           popover={
             <div
-              className="glass pointer-events-none absolute bottom-[64px] left-1/2 z-50 whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] text-white/92"
+              className="glass pointer-events-none absolute bottom-[62px] left-1/2 z-50 whitespace-nowrap rounded-full px-3 py-1 text-[12px] font-medium text-white/95"
               style={{
                 opacity: hoveredKey === 'dock:add-app' && !pickerOpen ? 1 : 0,
                 transform:
@@ -1167,7 +1160,7 @@ export function CosineDock(): React.ReactElement {
                     ? 'translate(-50%, 0) scale(1)'
                     : 'translate(-50%, 6px) scale(0.95)',
                 transition:
-                  'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
+                  'opacity 180ms cubic-bezier(0.16, 1, 0.3, 1), transform 200ms cubic-bezier(0.16, 1, 0.3, 1)',
               }}
             >
               Pin Apps to Dock
@@ -1183,99 +1176,15 @@ export function CosineDock(): React.ReactElement {
             }}
             className={`flex h-[40px] w-[40px] cursor-pointer items-center justify-center rounded-[12px] border transition outline-none ${
               pickerOpen
-                ? 'border-white/30 bg-white/18 text-white'
-                : 'border-white/12 bg-white/[0.06] text-white/75 hover:border-white/24 hover:bg-white/[0.12] hover:text-white'
+                ? 'border-white/35 bg-white/22 text-white'
+                : 'border-white/22 bg-white/[0.12] text-white/92 hover:border-white/34 hover:bg-white/[0.18] hover:text-white'
             }`}
             aria-label="Pin apps to Dock"
             title="Pin Apps to Dock"
           >
-            <Plus className="h-4 w-4" strokeWidth={1.8} />
+            <Plus className="h-4 w-4" strokeWidth={1.85} />
           </button>
         </DockSlotItem>
-
-        {/* Authentic Right-Side Minimized Window Thumbnail Tray */}
-        {minimizedWindows.length > 0 && (
-          <>
-            <div className="mx-1 mb-[8px] h-8 w-px shrink-0 bg-white/15" />
-            {minimizedWindows.slice(0, 6).map((win) => {
-              const key = `min:${win.hwnd}`;
-              const isHovered = hoveredKey === key && !pickerOpen && !contextMenu;
-              const thumbSrc =
-                thumbnails[win.hwnd] || toAssetUrl(win.thumbnailDataUrl);
-
-              return (
-                <DockSlotItem
-                  key={key}
-                  id={key}
-                  widthPx={52}
-                  solver={solver}
-                  onMouseEnter={() => {
-                    if (hoverClearTimerRef.current !== null) {
-                      window.clearTimeout(hoverClearTimerRef.current);
-                    }
-                    setHoveredKey(key);
-                    requestThumbnail(win.hwnd);
-                  }}
-                  popover={
-                    <div
-                      className="glass pointer-events-none absolute bottom-[64px] left-1/2 z-50 max-w-[220px] truncate whitespace-nowrap rounded-full px-2.5 py-1 text-[12px] text-white/92"
-                      style={{
-                        opacity: isHovered ? 1 : 0,
-                        transform: isHovered
-                          ? 'translate(-50%, 0) scale(1)'
-                          : 'translate(-50%, 6px) scale(0.95)',
-                        transition:
-                          'opacity 200ms cubic-bezier(0.16, 1, 0.3, 1), transform 220ms cubic-bezier(0.16, 1, 0.3, 1)',
-                      }}
-                    >
-                      {win.title || cleanExeLabel(win.exe)} · Restore
-                    </div>
-                  }
-                  indicator={
-                    <div className="flex h-[8px] items-center justify-center">
-                      <span
-                        className="h-[5px] w-[5px] rounded-full border border-white/65 bg-transparent"
-                        title="Minimized window"
-                      />
-                    </div>
-                  }
-                >
-                  <button
-                    type="button"
-                    onClick={(e) => handleRestoreWindow(e, win)}
-                    className="relative flex h-[36px] w-[48px] cursor-pointer flex-col justify-center overflow-hidden rounded-[9px] border border-white/20 bg-[#121622] shadow-[0_8px_18px_rgba(0,0,0,0.5)] outline-none"
-                    title={`Restore ${win.title || cleanExeLabel(win.exe)}`}
-                  >
-                    {thumbSrc ? (
-                      <img
-                        src={thumbSrc}
-                        alt={win.title}
-                        className="h-full w-full object-cover"
-                      />
-                    ) : (
-                      <div className="flex flex-col gap-1 p-1.5">
-                        <span className="h-1 w-6 rounded bg-white/35" />
-                        <span className="h-1 w-8 rounded bg-white/20" />
-                        <span className="h-1 w-5 rounded bg-white/14" />
-                      </div>
-                    )}
-                    {(win.iconPath || (win.exePath && iconCache[win.exePath])) && (
-                      <img
-                        src={
-                          toAssetUrl(
-                            win.iconPath || (win.exePath ? iconCache[win.exePath] : null)
-                          ) ?? undefined
-                        }
-                        alt=""
-                        className="absolute right-1 bottom-1 h-3.5 w-3.5 rounded-[3px] bg-black/60 object-contain p-[1px]"
-                      />
-                    )}
-                  </button>
-                </DockSlotItem>
-              );
-            })}
-          </>
-        )}
       </nav>
     </div>
   );

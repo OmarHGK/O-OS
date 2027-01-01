@@ -203,7 +203,7 @@ export function AppIconTile({
     const spec = NATIVE_OOS_APPS.find((a) => a.id === nativeId);
     return (
       <div
-        className={`${sizeClass} ${roundedClass} flex items-center justify-center text-white border border-white/15 shadow-[0_8px_18px_rgba(0,0,0,0.45),inset_0_1px_0_rgba(255,255,255,0.22)]`}
+        className={`${sizeClass} ${roundedClass} flex items-center justify-center text-white border border-white/22 shadow-[0_8px_18px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.26)]`}
         style={{ background: spec?.background ?? 'linear-gradient(180deg, #272b36, #12151e)' }}
       >
         <NativeAppGlyph appId={nativeId} className="w-[52%] h-[52%]" />
@@ -214,14 +214,14 @@ export function AppIconTile({
   if (src && !imgFailed) {
     return (
       <div
-        className={`${sizeClass} ${roundedClass} flex items-center justify-center overflow-hidden bg-white/[0.06] border border-white/12 shadow-[0_8px_18px_rgba(0,0,0,0.42)]`}
+        className={`${sizeClass} ${roundedClass} flex items-center justify-center overflow-hidden bg-gradient-to-b from-white/[0.18] to-white/[0.09] border border-white/24 shadow-[0_8px_18px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.26)]`}
       >
         <img
           src={src}
           alt={name}
           draggable={false}
           onError={() => setImgFailed(true)}
-          className="w-[82%] h-[82%] object-contain"
+          className="w-[80%] h-[80%] object-contain drop-shadow-[0_2px_4px_rgba(0,0,0,0.55)]"
         />
       </div>
     );
@@ -230,9 +230,9 @@ export function AppIconTile({
   const monogram = (name.trim().slice(0, 2) || 'AP').toUpperCase();
   return (
     <div
-      className={`${sizeClass} ${roundedClass} flex items-center justify-center border border-white/14 text-white/90 font-medium tracking-tight shadow-[0_8px_18px_rgba(0,0,0,0.42),inset_0_1px_0_rgba(255,255,255,0.16)]`}
+      className={`${sizeClass} ${roundedClass} flex items-center justify-center border border-white/22 text-white/95 font-medium tracking-tight shadow-[0_8px_18px_rgba(0,0,0,0.48),inset_0_1px_0_rgba(255,255,255,0.22)]`}
       style={{
-        background: 'linear-gradient(180deg, #262b38 0%, #11141d 100%)',
+        background: 'linear-gradient(180deg, #2c3242 0%, #141824 100%)',
         fontSize: '12px',
       }}
     >

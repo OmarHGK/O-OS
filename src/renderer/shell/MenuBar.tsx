@@ -24,6 +24,7 @@ import type {
   MediaState,
   PocketItem,
   TileAction,
+  WindowLayoutMode,
   WorkspaceId,
   WorkspaceInfo,
 } from '@shared/ipc-types';
@@ -133,6 +134,7 @@ export function MenuBar(): React.ReactElement {
 
   const [settings, setSettings] = useState<OosSettings>(DEFAULT_SETTINGS);
   const [isFullscreen, setIsFullscreen] = useState(false);
+  const [layoutMode, setLayoutMode] = useState<WindowLayoutMode>('desktop');
   const [activeAppName, setActiveAppName] = useState('Desktop');
   const [activeWorkspaceId, setActiveWorkspaceId] = useState<WorkspaceId>('work');
   const [workspaces, setWorkspaces] = useState<WorkspaceInfo[]>(FALLBACK_WORKSPACES);
@@ -185,22 +187,32 @@ export function MenuBar(): React.ReactElement {
     }, 1800);
   }, []);
 
-  // Coordinate Electron window expansion & click-through
-  const effectiveExpandedHeight = islandExpanded
+  // Island-only mode when active app is maximized or fullscreen (no full-width bar blocking tabs)
+  const islandOnly = isFullscreen || layoutMode === 'maximized' || layoutMode === 'fullscreen';
+
+  const islandWidth = islandExpanded ? 396 : hudEvent ? 278 : 242;
+  const islandHeight = islandExpanded
     ? EXPANDED_ISLAND_HEIGHT
     : hudEvent
       ? HUD_ISLAND_HEIGHT
       : 28;
+  const effectiveExpandedHeight = islandOnly ? islandHeight + 2 : islandHeight;
+  const effectiveExpandedWidth = islandWidth + 12;
   const isSurfaceExtended = islandExpanded || hudEvent !== null || dropMagnet;
 
   useEffect(() => {
     if (!oos) return;
     void oos.shell
-      .setIslandExpanded(isSurfaceExtended, effectiveExpandedHeight)
+      .setIslandExpanded(
+        isSurfaceExtended,
+        effectiveExpandedHeight,
+        effectiveExpandedWidth
+      )
       .catch(() => {});
-  }, [oos, isSurfaceExtended, effectiveExpandedHeight]);
+  }, [oos, isSurfaceExtended, effectiveExpandedHeight, effectiveExpandedWidth, islandOnly]);
 
-  // Transparent click-through below the 28px bar when Island is expanded/extended
+  // Transparent click-through below the 28px bar when Island is expanded/extended in desktop/split mode.
+  // In islandOnly mode the BrowserWindow itself is shrunk tightly around the pill, so keep mouse interactive!
   useEffect(() => {
     if (!oos) return;
     const setIgnore = (ignore: boolean) => {
@@ -209,8 +221,9 @@ export function MenuBar(): React.ReactElement {
       void oos.appWindow.setIgnoreMouseEvents(ignore, true).catch(() => {});
     };
 
-    if (!isSurfaceExtended) {
-      setIgnore(false);
+    if (islandOnly || !isSurfaceExtended) {
+      ignoringMouseRef.current = false;
+      void oos.appWindow.setIgnoreMouseEvents(false, true).catch(() => {});
       return;
     }
 
@@ -246,9 +259,10 @@ export function MenuBar(): React.ReactElement {
     return () => {
       window.removeEventListener('mousemove', onMouseMove);
       document.documentElement.removeEventListener('mouseleave', onMouseLeave);
-      setIgnore(false);
+      ignoringMouseRef.current = false;
+      void oos.appWindow.setIgnoreMouseEvents(false, true).catch(() => {});
     };
-  }, [oos, isSurfaceExtended, settings.menuBarHeightPx]);
+  }, [oos, islandOnly, isSurfaceExtended, settings.menuBarHeightPx]);
 
   // Initial data hydration & IPC event subscriptions
   useEffect(() => {
@@ -259,7 +273,11 @@ export function MenuBar(): React.ReactElement {
       .getWorkspaces()
       .then((res) => {
         setActiveWorkspaceId(res.activeWorkspaceId);
-        if (res.workspaces.length > 0) setWorkspaces(res.workspaces);
+        if (res.workspaces.length > 0) {
+          setWorkspaces(res.workspaces);
+          const activeWs = res.workspaces.find((w) => w.id === res.activeWorkspaceId);
+          if (activeWs) setLayoutMode(activeWs.layoutMode);
+        }
       })
       .catch(() => {});
     void oos.media.getState().then(setMedia).catch(() => {});
@@ -282,7 +300,14 @@ export function MenuBar(): React.ReactElement {
       }),
       oos.onEvent('workspaces.changed', (payload) => {
         setActiveWorkspaceId(payload.activeWorkspaceId);
-        if (payload.workspaces.length > 0) setWorkspaces(payload.workspaces);
+        if (payload.workspaces.length > 0) {
+          setWorkspaces(payload.workspaces);
+          const activeWs = payload.workspaces.find((w) => w.id === payload.activeWorkspaceId);
+          if (activeWs) setLayoutMode(activeWs.layoutMode);
+        }
+      }),
+      oos.onEvent('layout.changed', ({ mode }) => {
+        setLayoutMode(mode);
       }),
       oos.onEvent('window.foreground', (win) => {
         if (!win || (!win.title && !win.exe)) {
@@ -336,17 +361,17 @@ export function MenuBar(): React.ReactElement {
     };
   }, [oos, showHardwareHud]);
 
-  // Clock ticker (paused in fullscreen)
+  // Clock ticker (paused when full-width Menu Bar is hidden in island-only mode)
   useEffect(() => {
-    if (isFullscreen) return;
+    if (islandOnly) return;
     setNow(new Date());
     const id = window.setInterval(() => setNow(new Date()), 10_000);
     return () => window.clearInterval(id);
-  }, [isFullscreen]);
+  }, [islandOnly]);
 
-  // Local 1s Focus Timer tick when active & not paused
+  // Local 1s Focus Timer tick when active & not paused (runs in island-only too!)
   useEffect(() => {
-    if (isFullscreen || !focusTimer.active || focusTimer.paused) return;
+    if (!focusTimer.active || focusTimer.paused) return;
     const id = window.setInterval(() => {
       setFocusTimer((prev) => {
         if (!prev.active || prev.paused) return prev;
@@ -357,11 +382,11 @@ export function MenuBar(): React.ReactElement {
       });
     }, 1000);
     return () => window.clearInterval(id);
-  }, [isFullscreen, focusTimer.active, focusTimer.paused]);
+  }, [focusTimer.active, focusTimer.paused]);
 
-  // 60fps Dual-Sine Harmonic Canvas Waveform (completely paused in fullscreen!)
+  // 60fps Dual-Sine Harmonic Canvas Waveform (paused when fullscreen & collapsed to save CPU in games/videos)
+  const waveformPaused = isFullscreen && !islandExpanded;
   useEffect(() => {
-    if (isFullscreen) return;
     const canvas = canvasRef.current;
     if (!canvas) return;
     const ctx = canvas.getContext('2d');
@@ -378,36 +403,43 @@ export function MenuBar(): React.ReactElement {
     let phase = 0;
     let amp = isPlayingRef.current ? 1 : 0.1;
 
-    const draw = () => {
-      const targetAmp = isPlayingRef.current ? 1 : 0.1;
-      amp += (targetAmp - amp) * 0.1;
-      phase += isPlayingRef.current ? 0.115 : 0.035;
-
+    const renderWave = (currentAmp: number, currentPhase: number) => {
       ctx.clearRect(0, 0, width, height);
       ctx.beginPath();
       const midY = height / 2;
       for (let x = 0; x <= width; x++) {
         const env = Math.sin((x / width) * Math.PI);
-        const primary = Math.sin(x * 0.42 + phase) * 3.6;
-        const harmonic = Math.sin(x * 0.82 - phase * 1.45) * 1.15;
-        const y = midY + (primary + harmonic) * env * amp;
+        const primary = Math.sin(x * 0.42 + currentPhase) * 3.6;
+        const harmonic = Math.sin(x * 0.82 - currentPhase * 1.45) * 1.15;
+        const y = midY + (primary + harmonic) * env * currentAmp;
         if (x === 0) ctx.moveTo(x, y);
         else ctx.lineTo(x, y);
       }
       ctx.strokeStyle = isPlayingRef.current
-        ? 'rgba(244, 245, 248, 0.90)'
-        : 'rgba(244, 245, 248, 0.45)';
+        ? 'rgba(250, 251, 255, 0.94)'
+        : 'rgba(226, 232, 245, 0.55)';
       ctx.lineWidth = 1.35;
       ctx.lineCap = 'round';
       ctx.lineJoin = 'round';
       ctx.stroke();
+    };
 
+    if (waveformPaused) {
+      renderWave(isPlayingRef.current ? 0.55 : 0.1, 0);
+      return;
+    }
+
+    const draw = () => {
+      const targetAmp = isPlayingRef.current ? 1 : 0.1;
+      amp += (targetAmp - amp) * 0.1;
+      phase += isPlayingRef.current ? 0.115 : 0.035;
+      renderWave(amp, phase);
       rafId = requestAnimationFrame(draw);
     };
 
     rafId = requestAnimationFrame(draw);
     return () => cancelAnimationFrame(rafId);
-  }, [isFullscreen]);
+  }, [waveformPaused]);
 
   // Collapse Island on Escape
   useEffect(() => {
@@ -625,10 +657,6 @@ export function MenuBar(): React.ReactElement {
     }, 340);
   };
 
-  if (isFullscreen) {
-    return <div className="pointer-events-none h-full w-full opacity-0" />;
-  }
-
   const thumbUrl = toAssetUrl(media.thumbnailDataUrl);
   const hasTrack = Boolean(media.available && media.title);
   const compactTitle = hasTrack
@@ -637,8 +665,6 @@ export function MenuBar(): React.ReactElement {
       ? `Drop Pocket (${pocket.length})`
       : 'O-OS Island';
 
-  const islandWidth = islandExpanded ? 396 : hudEvent ? 278 : 242;
-  const islandHeight = islandExpanded ? EXPANDED_ISLAND_HEIGHT : hudEvent ? HUD_ISLAND_HEIGHT : 28;
   const islandRadius = islandExpanded ? '0 0 26px 26px' : hudEvent ? '0 0 20px 20px' : '0 0 16px 16px';
   const islandPadding = islandExpanded ? '10px 16px 12px 16px' : hudEvent ? '5px 14px 8px 14px' : '3px 12px';
 
@@ -650,92 +676,94 @@ export function MenuBar(): React.ReactElement {
 
   return (
     <div className="relative h-full w-full select-none">
-      {/* 28px Sequoia Translucent Menu Bar */}
-      <header ref={barRef} className="menubar fixed top-0 left-0 right-0 z-40">
-        {/* Left: Brand + Active Foreground App + Virtual Workspaces */}
-        <div className="flex h-full min-w-0 items-center gap-2.5 text-white/85">
-          <button
-            type="button"
-            onClick={() => oos?.shell.toggleOverlay('launchpad')}
-            className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white/90 transition hover:bg-white/10 hover:text-white"
-            title="Apps & Launchpad (Win)"
-            aria-label="Apps and Launchpad"
-          >
-            <svg className="h-[13px] w-[13px] block" viewBox="0 0 16 16" fill="currentColor">
-              <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" />
-              <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" />
-              <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" />
-              <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" />
-            </svg>
-          </button>
+      {/* 28px High-Contrast Smoked Obsidian Menu Bar (hidden in maximized & fullscreen so only Dynamic Island shows) */}
+      {!islandOnly && (
+        <header ref={barRef} className="menubar fixed top-0 left-0 right-0 z-40">
+          {/* Left: Brand + Active Foreground App + Virtual Workspaces */}
+          <div className="flex h-full min-w-0 items-center gap-2.5 text-white/95">
+            <button
+              type="button"
+              onClick={() => oos?.shell.toggleOverlay('launchpad')}
+              className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md text-white/90 transition hover:bg-white/12 hover:text-white"
+              title="Apps & Launchpad (Win)"
+              aria-label="Apps and Launchpad"
+            >
+              <svg className="h-[13px] w-[13px] block" viewBox="0 0 16 16" fill="currentColor">
+                <rect x="1.5" y="1.5" width="5.5" height="5.5" rx="1.2" />
+                <rect x="9" y="1.5" width="5.5" height="5.5" rx="1.2" />
+                <rect x="1.5" y="9" width="5.5" height="5.5" rx="1.2" />
+                <rect x="9" y="9" width="5.5" height="5.5" rx="1.2" />
+              </svg>
+            </button>
 
-          <span className="max-w-[160px] truncate text-[12px] font-semibold leading-none tracking-[-0.02em] text-white/95">
-            {activeAppName}
-          </span>
+            <span className="max-w-[160px] truncate text-[12px] font-semibold leading-none tracking-[-0.02em] text-white/95">
+              {activeAppName}
+            </span>
 
-          <span className="h-3 w-px bg-white/12" />
+            <span className="h-3 w-px bg-white/20" />
 
-          <nav
-            aria-label="Virtual Workspaces"
-            className="flex items-center gap-0.5 rounded-full bg-white/[0.05] p-[2px] text-[12px] leading-none"
-          >
-            {workspaces.map((ws) => {
-              const active = ws.id === activeWorkspaceId;
-              return (
-                <button
-                  key={ws.id}
-                  type="button"
-                  onClick={() => handleWorkspaceClick(ws.id)}
-                  className={
-                    active
-                      ? 'flex h-[18px] items-center rounded-full bg-white/15 px-2.5 font-medium leading-none text-white transition'
-                      : 'flex h-[18px] items-center rounded-full px-2.5 leading-none text-white/50 transition hover:text-white/90'
-                  }
-                >
-                  <span className="mono mr-1">{ws.index}</span>· {ws.name}
-                </button>
-              );
-            })}
-          </nav>
-        </div>
+            <nav
+              aria-label="Virtual Workspaces"
+              className="flex items-center gap-0.5 rounded-full border border-white/[0.12] bg-white/[0.08] p-[2px] text-[12px] leading-none"
+            >
+              {workspaces.map((ws) => {
+                const active = ws.id === activeWorkspaceId;
+                return (
+                  <button
+                    key={ws.id}
+                    type="button"
+                    onClick={() => handleWorkspaceClick(ws.id)}
+                    className={
+                      active
+                        ? 'flex h-[18px] items-center rounded-full bg-white/20 px-2.5 font-medium leading-none text-white transition'
+                        : 'flex h-[18px] items-center rounded-full px-2.5 leading-none text-white/75 transition hover:text-white'
+                    }
+                  >
+                    <span className="mono mr-1">{ws.index}</span>· {ws.name}
+                  </button>
+                );
+              })}
+            </nav>
+          </div>
 
-        {/* Right: Search, Visual Switcher, Control Center, Date & Tabular Clock */}
-        <div className="flex items-center gap-2 text-white/85">
-          <button
-            type="button"
-            onClick={() => oos?.shell.toggleOverlay('spotlight')}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-white/75 transition hover:bg-white/10 hover:text-white"
-            title="Spotlight Search (Alt+Space)"
-          >
-            <Search className="h-3.5 w-3.5" strokeWidth={1.7} />
-          </button>
+          {/* Right: Search, Visual Switcher, Control Center, Date & Tabular Clock */}
+          <div className="flex items-center gap-2 text-white/90">
+            <button
+              type="button"
+              onClick={() => oos?.shell.toggleOverlay('spotlight')}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-white/82 transition hover:bg-white/12 hover:text-white"
+              title="Spotlight Search (Alt+Space)"
+            >
+              <Search className="h-3.5 w-3.5" strokeWidth={1.7} />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => oos?.shell.toggleOverlay('alt-tab')}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-white/75 transition hover:bg-white/10 hover:text-white"
-            title="Visual Window Switcher (Alt+Tab)"
-          >
-            <Layers className="h-3.5 w-3.5" strokeWidth={1.65} />
-          </button>
+            <button
+              type="button"
+              onClick={() => oos?.shell.toggleOverlay('alt-tab')}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-white/82 transition hover:bg-white/12 hover:text-white"
+              title="Visual Window Switcher (Alt+Tab)"
+            >
+              <Layers className="h-3.5 w-3.5" strokeWidth={1.65} />
+            </button>
 
-          <button
-            type="button"
-            onClick={() => oos?.shell.toggleOverlay('control-center')}
-            className="flex h-6 w-6 items-center justify-center rounded-md text-white/80 transition hover:bg-white/10 hover:text-white"
-            title="Control Center & Per-App Audio"
-          >
-            <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.65} />
-          </button>
+            <button
+              type="button"
+              onClick={() => oos?.shell.toggleOverlay('control-center')}
+              className="flex h-6 w-6 items-center justify-center rounded-md text-white/82 transition hover:bg-white/12 hover:text-white"
+              title="Control Center & Per-App Audio"
+            >
+              <SlidersHorizontal className="h-3.5 w-3.5" strokeWidth={1.65} />
+            </button>
 
-          <span className="h-3 w-px bg-white/12" />
+            <span className="h-3 w-px bg-white/20" />
 
-          <span className="text-[12px] text-white/60">{formatClockDate(now)}</span>
-          <span className="mono text-[12px] font-medium text-white/95">
-            {formatClockTime(now, settings.clock24Hour)}
-          </span>
-        </div>
-      </header>
+            <span className="text-[12px] text-white/82">{formatClockDate(now)}</span>
+            <span className="mono text-[12px] font-medium text-white/95">
+              {formatClockTime(now, settings.clock24Hour)}
+            </span>
+          </div>
+        </header>
+      )}
 
       {/* Fused Living Dynamic Island + Magnetic Drop Pocket + Hardware Micro-HUD */}
       <div className="pointer-events-none fixed top-0 left-1/2 z-50 -translate-x-1/2">
@@ -784,7 +812,7 @@ export function MenuBar(): React.ReactElement {
                   }}
                 />
               )}
-              <span className="truncate text-[12px] font-medium text-white/92">
+              <span className="truncate text-[12px] font-medium text-white/95">
                 {dropMagnet ? 'Drop to Stash in Pocket' : compactTitle}
               </span>
             </div>
@@ -860,7 +888,7 @@ export function MenuBar(): React.ReactElement {
                       {hudEvent.trackTitle || media.title || 'Media Control'}
                     </span>
                   </span>
-                  <span className="mono shrink-0 text-white/45">
+                  <span className="mono shrink-0 text-white/70">
                     {hudEvent.key === 'media_next'
                       ? 'Next'
                       : hudEvent.key === 'media_prev'
@@ -899,8 +927,8 @@ export function MenuBar(): React.ReactElement {
                     }}
                     className={
                       islandTab === tab.id
-                        ? 'rounded-full bg-white/14 px-2.5 py-0.5 font-medium text-white transition'
-                        : 'rounded-full px-2.5 py-0.5 text-white/50 transition hover:text-white/85'
+                        ? 'rounded-full bg-white/20 px-2.5 py-0.5 font-medium text-white transition'
+                        : 'rounded-full px-2.5 py-0.5 text-white/75 transition hover:text-white'
                     }
                   >
                     {tab.label}
@@ -913,8 +941,8 @@ export function MenuBar(): React.ReactElement {
                 onClick={handleToggleTimer}
                 className={`mono flex items-center gap-1 rounded-full px-2 py-0.5 text-[11px] transition ${
                   focusTimer.active
-                    ? 'bg-amber-400/20 text-amber-200'
-                    : 'bg-white/[0.06] text-white/55 hover:bg-white/12 hover:text-white/85'
+                    ? 'bg-amber-400/22 text-amber-200'
+                    : 'bg-white/[0.10] text-white/75 hover:bg-white/16 hover:text-white'
                 }`}
                 title="Toggle 25m Focus Timer"
               >
@@ -948,7 +976,7 @@ export function MenuBar(): React.ReactElement {
                     <div className="truncate text-[13px] font-medium text-white/95">
                       {hasTrack ? media.title : 'Nothing Playing'}
                     </div>
-                    <div className="truncate text-[12px] text-white/48">
+                    <div className="truncate text-[12px] text-white/72">
                       {hasTrack
                         ? [media.artist, media.sourceApp].filter(Boolean).join(' · ')
                         : 'Play Spotify, YouTube, or local media'}
@@ -993,9 +1021,9 @@ export function MenuBar(): React.ReactElement {
             {islandTab === 'pocket' && (
               <div className="flex flex-col gap-1.5 py-0.5 text-[12px]">
                 {pocket.length === 0 ? (
-                  <div className="flex h-[74px] flex-col items-center justify-center rounded-xl border border-dashed border-white/14 bg-white/[0.03] px-3 text-center text-white/45">
+                  <div className="flex h-[74px] flex-col items-center justify-center rounded-xl border border-dashed border-white/22 bg-white/[0.05] px-3 text-center text-white/75">
                     <span>Drop files, images, or links here</span>
-                    <span className="mt-0.5 text-[11px] text-white/32">
+                    <span className="mt-0.5 text-[11px] text-white/58">
                       Carry across Workspaces &amp; drag straight into apps
                     </span>
                   </div>
@@ -1025,14 +1053,14 @@ export function MenuBar(): React.ReactElement {
                           </div>
                           <div className="flex shrink-0 items-center gap-1.5">
                             {item.sizeBytes !== undefined && (
-                              <span className="mono text-[11px] text-white/38">
+                              <span className="mono text-[11px] text-white/62">
                                 {formatBytes(item.sizeBytes)}
                               </span>
                             )}
                             <button
                               type="button"
                               onClick={(e) => handlePocketRemove(e, item.id)}
-                              className="rounded-md p-0.5 text-white/38 transition hover:bg-white/10 hover:text-white"
+                              className="rounded-md p-0.5 text-white/65 transition hover:bg-white/12 hover:text-white"
                               title="Remove from Pocket"
                             >
                               <X className="h-3 w-3" strokeWidth={1.8} />
@@ -1041,12 +1069,12 @@ export function MenuBar(): React.ReactElement {
                         </div>
                       ))}
                     </div>
-                    <div className="flex items-center justify-between px-0.5 text-[11px] text-white/38">
+                    <div className="flex items-center justify-between px-0.5 text-[11px] text-white/62">
                       <span>Drag chip out to drop into any app</span>
                       <button
                         type="button"
                         onClick={handlePocketClear}
-                        className="inline-flex items-center gap-1 text-white/45 transition hover:text-white/85"
+                        className="inline-flex items-center gap-1 text-white/72 transition hover:text-white"
                       >
                         <Trash2 className="h-3 w-3" strokeWidth={1.6} />
                         Clear
@@ -1080,7 +1108,7 @@ export function MenuBar(): React.ReactElement {
                     </button>
                   ))}
                 </div>
-                <div className="text-center text-[11px] text-white/38">
+                <div className="text-center text-[11px] text-white/62">
                   Atomic Win32 tiling with 12px Sequoia breathing gaps
                 </div>
               </div>

@@ -124,7 +124,7 @@ describe('OosSettings schema & mergeSettings', () => {
     });
 
     expect(merged.glassBlurPx).toBe(64);
-    expect(merged.glassAlpha).toBe(0.35);
+    expect(merged.glassAlpha).toBe(0.5);
     expect(merged.defaultSplitRatio).toBe(25);
     expect(merged.hooks.interceptAltTab).toBe(false);
     expect(merged.hooks.interceptSoloWin).toBe(true);

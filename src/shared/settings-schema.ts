@@ -116,12 +116,12 @@ export type DeepPartial<T> = {
 
 export const DEFAULT_SETTINGS: OosSettings = {
   glassBlurPx: 40,
-  glassAlpha: 0.6,
+  glassAlpha: 0.92,
   autoCalibrateGlass: true,
   wallpaperPresetId: 'sequoia-twilight',
   useSystemWallpaper: true,
   hideWindowsTaskbar: true,
-  reserveMenuBarWorkArea: true,
+  reserveMenuBarWorkArea: false,
   menuBarHeightPx: 28,
   wingPinned: false,
   dockAutoDissolve: true,
@@ -184,7 +184,7 @@ export function mergeSettings(
     ...base,
     ...patch,
     glassBlurPx: clamp(patch.glassBlurPx ?? base.glassBlurPx, 16, 64),
-    glassAlpha: clamp(patch.glassAlpha ?? base.glassAlpha, 0.35, 0.88),
+    glassAlpha: clamp(patch.glassAlpha ?? base.glassAlpha, 0.5, 0.96),
     menuBarHeightPx: clamp(patch.menuBarHeightPx ?? base.menuBarHeightPx, 24, 36),
     dockIconSizePx: clamp(patch.dockIconSizePx ?? base.dockIconSizePx, 36, 56),
     dockMagnification: clamp(patch.dockMagnification ?? base.dockMagnification, 1.0, 1.6),

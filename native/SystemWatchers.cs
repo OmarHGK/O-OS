@@ -18,7 +18,6 @@ namespace OosBridge
         private const int WM_CLIPBOARDUPDATE = 0x031D;
         private static readonly IntPtr HWND_MESSAGE = new IntPtr(-3);
 
-        private const int QUNS_BUSY = 2;
         private const int QUNS_RUNNING_D3D_FULL_SCREEN = 3;
         private const int QUNS_PRESENTATION_MODE = 4;
 
@@ -188,7 +187,7 @@ namespace OosBridge
                 AttachFolderWatcher(kv.Key, kv.Value);
             }
 
-            _pollTimer = new System.Threading.Timer(OnPollTick, null, 1000, 1000);
+            _pollTimer = new System.Threading.Timer(OnPollTick, null, 250, 250);
         }
 
         private void AttachFolderWatcher(string folderKind, string dirPath)
@@ -415,20 +414,26 @@ namespace OosBridge
 
             try
             {
-                var fs = GetFullscreenState();
-                bool nowFs = BridgeUtil.GetBool(fs, "isFullscreen", false);
-                string nowHwnd = BridgeUtil.GetString(fs, "hwnd", "");
+                // Keep Windows taskbar reliably hidden if Explorer attempts to re-show it
+                _windows.EnsureTaskbarHidden();
 
-                if (nowFs != _isFullscreen || (nowFs && nowHwnd != _lastFullscreenHwnd))
+                _telemetryTick++;
+                if (_telemetryTick % 2 == 0)
                 {
-                    _isFullscreen = nowFs;
-                    _lastFullscreenHwnd = nowHwnd;
-                    _io.SendEvent("system.fullscreenChanged", fs);
+                    var fs = GetFullscreenState();
+                    bool nowFs = BridgeUtil.GetBool(fs, "isFullscreen", false);
+                    string nowHwnd = BridgeUtil.GetString(fs, "hwnd", "");
+
+                    if (nowFs != _isFullscreen || (nowFs && nowHwnd != _lastFullscreenHwnd))
+                    {
+                        _isFullscreen = nowFs;
+                        _lastFullscreenHwnd = nowHwnd;
+                        _io.SendEvent("system.fullscreenChanged", fs);
+                    }
                 }
 
                 // Pause periodic telemetry push when fullscreen game/video is active (~0% CPU)
-                _telemetryTick++;
-                if (!_isFullscreen && (_telemetryTick % 2 == 0))
+                if (!_isFullscreen && (_telemetryTick % 8 == 0))
                 {
                     var tele = GetTelemetry();
                     _io.SendEvent("system.telemetry", tele);
@@ -476,15 +481,6 @@ namespace OosBridge
                     if (quns == QUNS_RUNNING_D3D_FULL_SCREEN || quns == QUNS_PRESENTATION_MODE)
                     {
                         isFs = true;
-                    }
-                    else if (quns == QUNS_BUSY && fg != IntPtr.Zero)
-                    {
-                        string fgCls = WindowManager.GetWindowClassName(fg);
-                        if (fgCls != "Progman" && fgCls != "WorkerW" &&
-                            fgCls != "Shell_TrayWnd" && fgCls != "Shell_SecondaryTrayWnd")
-                        {
-                            isFs = true;
-                        }
                     }
                 }
             }

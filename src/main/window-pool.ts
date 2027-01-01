@@ -95,12 +95,22 @@ export class WindowPool {
   private readonly overlayVisibility = new Map<OverlayViewName, boolean>();
 
   private islandExpanded = false;
-  private islandExpandedHeight = 320;
+  private islandExpandedHeight = 182;
+  private islandExpandedWidth = 408;
   private dockHovered = false;
+  private dockOverlayOpen = false;
   private layoutMode: WindowLayoutMode = 'desktop';
   private seamCenterX: number | null = null;
   private isFullscreen = false;
   private shuttingDown = false;
+
+  private isIslandOnlyMode(): boolean {
+    return (
+      this.isFullscreen ||
+      this.layoutMode === 'maximized' ||
+      this.layoutMode === 'fullscreen'
+    );
+  }
 
   constructor(bridge: BridgeClient, getSettings: () => OosSettings) {
     this.bridge = bridge;
@@ -144,13 +154,34 @@ export class WindowPool {
     const gap = settings.splitGapPx;
 
     switch (view) {
-      case 'menubar':
+      case 'menubar': {
+        if (this.isIslandOnlyMode()) {
+          if (!this.islandExpanded) {
+            const w = 256;
+            const h = 30;
+            return {
+              x: b.x + Math.round((b.w - w) / 2),
+              y: b.y,
+              w,
+              h,
+            };
+          }
+          const w = Math.min(Math.max(256, b.w - 32), Math.max(256, this.islandExpandedWidth));
+          const h = Math.min(Math.round(b.h * 0.72), Math.max(30, this.islandExpandedHeight));
+          return {
+            x: b.x + Math.round((b.w - w) / 2),
+            y: b.y,
+            w,
+            h,
+          };
+        }
         return {
           x: b.x,
           y: b.y,
           w: b.w,
           h: this.islandExpanded ? Math.max(menuH, this.islandExpandedHeight) : menuH,
         };
+      }
 
       case 'wing-handle':
         // Strict centered 16x74 pill handle ONLY — never full-height!
@@ -174,8 +205,9 @@ export class WindowPool {
       case 'dock': {
         const dissolved =
           settings.dockAutoDissolve &&
-          (this.layoutMode === 'split' || this.layoutMode === 'maximized') &&
-          !this.dockHovered;
+          this.layoutMode === 'split' &&
+          !this.dockHovered &&
+          !this.dockOverlayOpen;
         if (dissolved) {
           const w = 220;
           const h = 22;
@@ -187,9 +219,9 @@ export class WindowPool {
           };
         }
         const w = Math.min(1260, b.w - 32);
-        // Generous upper clearance for hover window previews, context menu & Add-App picker;
-        // transparent pixels are strictly click-through from frame 0!
-        const h = this.dockHovered ? 420 : 100;
+        // Base 128px canvas fits magnified icons + tooltips with zero window resize;
+        // expand to 420px ONLY when dockOverlayOpen is true for Add-App picker or right-click menu.
+        const h = this.dockOverlayOpen ? 420 : 128;
         return {
           x: b.x + Math.round((b.w - w) / 2),
           y: b.y + b.h - h,
@@ -244,9 +276,7 @@ export class WindowPool {
       }
 
       case 'launchpad':
-        // Sit cleanly below the 28px Menu Bar so the top-left Launchpad toggle stays clickable
-        // and Windows QUNS_BUSY never mistakes Launchpad for a fullscreen D3D game.
-        return { x: b.x, y: b.y + menuH, w: b.w, h: Math.max(400, b.h - menuH) };
+        return { x: b.x, y: b.y, w: b.w, h: b.h };
 
       case 'quick-look': {
         const w = Math.min(920, b.w - 120);
@@ -351,8 +381,16 @@ export class WindowPool {
     });
 
     if (!isQuickLook) {
-      win.setAlwaysOnTop(true, view === 'menubar' || view === 'wing-handle' ? 'pop-up-menu' : 'pop-up-menu');
-      win.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: false });
+      const level: 'floating' | 'pop-up-menu' | 'screen-saver' =
+        view === 'menubar'
+          ? 'pop-up-menu'
+          : this.isOverlayView(view)
+            ? 'screen-saver'
+            : 'floating';
+      win.setAlwaysOnTop(true, level);
+      win.setVisibleOnAllWorkspaces(true, {
+        visibleOnFullScreen: view === 'menubar',
+      });
     }
 
     // Start Dock and Split Seam in strict click-through mode from frame 0 so transparent regions NEVER block underlying apps!
@@ -384,12 +422,15 @@ export class WindowPool {
     }
 
     win.once('ready-to-show', () => {
-      if (isPersistentVisible && !this.isFullscreen) {
-        if (view === 'wing-handle' || view === 'dock') {
-          win.showInactive();
-        } else {
-          win.showInactive();
+      if (view === 'menubar') {
+        this.setWindowRect(win, this.computeShellBounds('menubar'));
+        if (this.isIslandOnlyMode()) {
+          win.setIgnoreMouseEvents(false);
         }
+        win.showInactive();
+      } else if (isPersistentVisible && !this.isIslandOnlyMode()) {
+        this.setWindowRect(win, this.computeShellBounds(view));
+        win.showInactive();
       }
     });
 
@@ -419,6 +460,7 @@ export class WindowPool {
       if (view === 'quick-look') continue;
       this.setWindowRect(win, this.computeShellBounds(view));
     }
+    this.syncShellChromeVisibility();
   }
 
   getShellWindow(view: ShellViewName): BrowserWindow | undefined {
@@ -470,20 +512,36 @@ export class WindowPool {
     return true;
   }
 
-  setIslandExpanded(expanded: boolean, height?: number): void {
+  setIslandExpanded(expanded: boolean, height?: number, width?: number): void {
     this.islandExpanded = expanded;
+    const display = this.getPrimaryDisplayBounds();
+    const minH = this.isIslandOnlyMode() ? 30 : this.getSettings().menuBarHeightPx;
+
     if (typeof height === 'number' && Number.isFinite(height)) {
-      const displayH = this.getPrimaryDisplayBounds().h;
       this.islandExpandedHeight = Math.min(
-        Math.round(displayH * 0.72),
-        Math.max(this.getSettings().menuBarHeightPx, Math.round(height))
+        Math.round(display.h * 0.72),
+        Math.max(minH, Math.round(height))
       );
+    } else if (expanded) {
+      this.islandExpandedHeight = 182;
+    }
+
+    if (typeof width === 'number' && Number.isFinite(width)) {
+      this.islandExpandedWidth = Math.min(
+        Math.max(256, display.w - 32),
+        Math.max(256, Math.round(width))
+      );
+    } else if (expanded) {
+      // Safe defaults: 290x58 for compact HUD, 408x182 for expanded Island
+      this.islandExpandedWidth = this.islandExpandedHeight <= 72 ? 290 : 408;
     }
 
     const menubar = this.getShellWindow('menubar');
     if (menubar) {
       this.setWindowRect(menubar, this.computeShellBounds('menubar'));
-      if (expanded) {
+      if (this.isIslandOnlyMode()) {
+        menubar.setIgnoreMouseEvents(false);
+      } else if (expanded) {
         // Immediately enable click-through on expanded transparent flanks until cursor hits the bar or Island
         menubar.setIgnoreMouseEvents(true, { forward: true });
       } else {
@@ -492,27 +550,101 @@ export class WindowPool {
     }
   }
 
-  setDockHovered(hovered: boolean): void {
-    if (this.dockHovered === hovered) return;
-    this.dockHovered = hovered;
+  setDockHovered(hovered: boolean, expanded?: boolean): void {
+    const nextHovered = Boolean(hovered);
+    const nextExpanded =
+      typeof expanded === 'boolean' ? expanded : nextHovered;
+    if (
+      this.dockHovered === nextHovered &&
+      this.dockOverlayOpen === nextExpanded
+    ) {
+      return;
+    }
+    this.dockHovered = nextHovered;
+    this.dockOverlayOpen = nextExpanded;
+    if (this.isIslandOnlyMode()) return;
     const dock = this.getShellWindow('dock');
     if (dock) {
       this.setWindowRect(dock, this.computeShellBounds('dock'));
     }
   }
 
-  updateLayout(mode: WindowLayoutMode, seamCenterX: number | null): void {
-    this.layoutMode = mode;
-    this.seamCenterX = seamCenterX;
-
+  private syncShellChromeVisibility(): void {
+    const islandOnly = this.isIslandOnlyMode();
+    const menubar = this.getShellWindow('menubar');
+    const wingHandle = this.getShellWindow('wing-handle');
     const dock = this.getShellWindow('dock');
-    if (dock && !this.isFullscreen) {
-      this.setWindowRect(dock, this.computeShellBounds('dock'));
+    const seam = this.getShellWindow('split-seam');
+
+    if (islandOnly) {
+      this.dockHovered = false;
+      this.dockOverlayOpen = false;
+
+      if (wingHandle && wingHandle.isVisible()) {
+        wingHandle.hide();
+      }
+      if (dock && dock.isVisible()) {
+        dock.hide();
+      }
+      if (seam && seam.isVisible()) {
+        seam.hide();
+      }
+
+      // Close modal overlays only on true fullscreen (keep Launchpad/Spotlight/Alt+Tab usable over maximized apps)
+      if (this.isFullscreen) {
+        const overlays: OverlayViewName[] = [
+          'wing-panel',
+          'control-center',
+          'spotlight',
+          'alt-tab',
+          'launchpad',
+        ];
+        for (const overlay of overlays) {
+          this.closeOverlay(overlay);
+        }
+      }
+
+      if (menubar) {
+        this.setWindowRect(menubar, this.computeShellBounds('menubar'));
+        menubar.setIgnoreMouseEvents(false);
+        menubar.setAlwaysOnTop(true, 'pop-up-menu');
+        menubar.setVisibleOnAllWorkspaces(true, { visibleOnFullScreen: true });
+        if (!menubar.isVisible()) {
+          menubar.showInactive();
+        }
+      }
+      return;
     }
 
-    const seam = this.getShellWindow('split-seam');
+    // Normal desktop / split / minimized mode: restore full-width MenuBar, Wing Handle, and Dock
+    if (menubar) {
+      this.setWindowRect(menubar, this.computeShellBounds('menubar'));
+      if (this.islandExpanded) {
+        menubar.setIgnoreMouseEvents(true, { forward: true });
+      } else {
+        menubar.setIgnoreMouseEvents(false);
+      }
+      if (!menubar.isVisible()) {
+        menubar.showInactive();
+      }
+    }
+
+    if (wingHandle) {
+      this.setWindowRect(wingHandle, this.computeShellBounds('wing-handle'));
+      if (!wingHandle.isVisible()) {
+        wingHandle.showInactive();
+      }
+    }
+
+    if (dock) {
+      this.setWindowRect(dock, this.computeShellBounds('dock'));
+      if (!dock.isVisible()) {
+        dock.showInactive();
+      }
+    }
+
     if (seam) {
-      if (mode === 'split' && !this.isFullscreen) {
+      if (this.layoutMode === 'split') {
         this.setWindowRect(seam, this.computeShellBounds('split-seam'));
         if (!seam.isVisible()) {
           seam.showInactive();
@@ -521,47 +653,27 @@ export class WindowPool {
         seam.hide();
       }
     }
+
+    if (this.getSettings().wingPinned) {
+      const wing = this.getShellWindow('wing-panel');
+      if (wing && !wing.isVisible()) {
+        this.setWindowRect(wing, this.computeShellBounds('wing-panel'));
+        wing.showInactive();
+        this.overlayVisibility.set('wing-panel', true);
+      }
+    }
+  }
+
+  updateLayout(mode: WindowLayoutMode, seamCenterX: number | null): void {
+    this.layoutMode = mode;
+    this.seamCenterX = seamCenterX;
+    this.syncShellChromeVisibility();
   }
 
   setFullscreen(isFullscreen: boolean): void {
     if (this.isFullscreen === isFullscreen) return;
     this.isFullscreen = isFullscreen;
-
-    if (isFullscreen) {
-      for (const [view, win] of this.shellWindows.entries()) {
-        if (view === 'quick-look') continue;
-        if (!win.isDestroyed() && win.isVisible()) {
-          win.hide();
-        }
-      }
-      return;
-    }
-
-    // Restore persistent shell surfaces when leaving fullscreen
-    const restoreViews: ShellViewName[] = ['menubar', 'wing-handle', 'dock'];
-    for (const view of restoreViews) {
-      const win = this.getShellWindow(view);
-      if (win) {
-        this.setWindowRect(win, this.computeShellBounds(view));
-        win.showInactive();
-      }
-    }
-
-    if (this.getSettings().wingPinned) {
-      const wing = this.getShellWindow('wing-panel');
-      if (wing) {
-        this.setWindowRect(wing, this.computeShellBounds('wing-panel'));
-        wing.showInactive();
-      }
-    }
-
-    if (this.layoutMode === 'split') {
-      const seam = this.getShellWindow('split-seam');
-      if (seam) {
-        this.setWindowRect(seam, this.computeShellBounds('split-seam'));
-        seam.showInactive();
-      }
-    }
+    this.syncShellChromeVisibility();
   }
 
   openNativeApp(

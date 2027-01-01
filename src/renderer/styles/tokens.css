@@ -10,34 +10,34 @@
   --font-sans: 'Inter', -apple-system, BlinkMacSystemFont, sans-serif;
   --font-mono: 'JetBrains Mono', ui-monospace, monospace;
 
-  /* Monochrome Ink Hierarchy */
-  --ink-primary: rgba(244, 245, 248, 0.94);
-  --ink-secondary: rgba(244, 245, 248, 0.60);
-  --ink-tertiary: rgba(244, 245, 248, 0.36);
-  --ink-faint: rgba(244, 245, 248, 0.16);
+  /* High-Contrast Monochrome Ink Hierarchy (WCAG AA/AAA over light & dark windows) */
+  --ink-primary: rgba(250, 251, 255, 0.98);
+  --ink-secondary: rgba(226, 232, 245, 0.78);
+  --ink-tertiary: rgba(203, 213, 232, 0.58);
+  --ink-faint: rgba(203, 213, 232, 0.24);
 
-  /* Glass Obsidian Surfaces */
+  /* High-Contrast Smoked Obsidian Surfaces (Win10 transparent Electron safe) */
   --surface-obsidian: #05070b;
-  --surface-menubar: rgba(11, 14, 21, 0.50);
-  --surface-island: rgba(5, 6, 9, 0.94);
-  --surface-glass-rgb: 17, 20, 28;
-  --glass-alpha: 0.60;
+  --surface-menubar: rgba(10, 12, 18, 0.88);
+  --surface-island: rgba(6, 8, 12, 0.96);
+  --surface-glass-rgb: 14, 17, 25;
+  --glass-alpha: 0.92;
   --glass-blur: 40px;
-  --surface-dock: rgba(15, 18, 26, 0.62);
-  --surface-sidebar: rgba(12, 15, 22, 0.54);
-  --surface-app-body: rgba(15, 17, 24, 0.90);
+  --surface-dock: linear-gradient(180deg, rgba(16, 19, 28, 0.92) 0%, rgba(9, 11, 17, 0.95) 100%);
+  --surface-sidebar: rgba(12, 15, 22, 0.84);
+  --surface-app-body: rgba(15, 17, 24, 0.94);
 
   /* Specular Rims & Hairlines */
-  --rim-menubar: rgba(255, 255, 255, 0.065);
-  --rim-glass: rgba(255, 255, 255, 0.095);
-  --rim-specular: rgba(255, 255, 255, 0.16);
-  --rim-sidebar: rgba(255, 255, 255, 0.07);
-  --rim-divider: rgba(255, 255, 255, 0.06);
+  --rim-menubar: rgba(255, 255, 255, 0.16);
+  --rim-glass: rgba(255, 255, 255, 0.18);
+  --rim-specular: rgba(255, 255, 255, 0.22);
+  --rim-sidebar: rgba(255, 255, 255, 0.12);
+  --rim-divider: rgba(255, 255, 255, 0.10);
 
-  /* Ambient Depth & Shadows */
-  --shadow-glass: 0 28px 74px rgba(0, 0, 0, 0.56), inset 0 1px 0 var(--rim-specular);
-  --shadow-dock: 0 22px 54px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18);
-  --shadow-island: 0 14px 40px rgba(0, 0, 0, 0.65);
+  /* Ambient Depth & Shadows (Dual-Ring Border for crispness over white & black apps) */
+  --shadow-glass: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 28px 74px rgba(0, 0, 0, 0.64), inset 0 1px 0 var(--rim-specular);
+  --shadow-dock: 0 0 0 1px rgba(0, 0, 0, 0.55), 0 22px 54px rgba(0, 0, 0, 0.68), inset 0 1px 0 rgba(255, 255, 255, 0.24);
+  --shadow-island: 0 0 0 1px rgba(0, 0, 0, 0.65), 0 14px 40px rgba(0, 0, 0, 0.72);
   --island-aura: rgba(255, 255, 255, 0.06);
 
   /* Traffic Light & System Status Dots (Color enters ONLY from real content) */
