@@ -1,0 +1,32 @@
+# Dependencies
+node_modules/
+.pnpm-store/
+
+# Build outputs
+dist/
+dist-electron/
+release/
+out/
+native/bin/
+*.exe
+*.pdb
+*.obj
+
+# Logs & caches
+*.log
+npm-debug.log*
+pnpm-debug.log*
+.vite/
+.cache/
+coverage/
+
+# Local runtime user data
+.o-os-data/
+*.db
+*.db-journal
+
+# OS & editor junk
+.DS_Store
+Thumbs.db
+desktop.ini
+.vscode/*.log

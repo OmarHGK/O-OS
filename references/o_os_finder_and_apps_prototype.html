@@ -1,0 +1,696 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VEIL // SEQUOIA — Veil Finder &amp; Native App Suite Preview</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #05070B; color: #F4F5F8;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Segoe UI Variable", system-ui, sans-serif;
+      letter-spacing: -0.012em;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    .os-bg {
+      position: relative; width: 100vw; height: 100vh; overflow: hidden;
+      background:
+        radial-gradient(ellipse 92% 62% at 58% 16%, rgba(52, 82, 122, 0.36), transparent 64%),
+        radial-gradient(ellipse 72% 54% at 22% 76%, rgba(30, 56, 78, 0.38), transparent 62%),
+        linear-gradient(180deg, #0D1422 0%, #090E17 50%, #05070B 100%);
+    }
+
+    .menubar {
+      position: fixed; top: 0; left: 0; right: 0; height: 28px; z-index: 48;
+      background: rgba(11, 14, 21, 0.54);
+      backdrop-filter: blur(34px) saturate(175%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+      padding: 0 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px;
+    }
+
+    .glass {
+      background: rgba(16, 19, 27, 0.64);
+      backdrop-filter: blur(42px) saturate(175%);
+      -webkit-backdrop-filter: blur(42px) saturate(175%);
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      box-shadow: 0 32px 84px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Translucent DWM Acrylic Sidebar inside Veil Finder & Native Apps */
+    .app-sidebar {
+      background: rgba(12, 15, 22, 0.54);
+      backdrop-filter: blur(44px) saturate(180%);
+      border-right: 1px solid rgba(255, 255, 255, 0.07);
+    }
+    .app-body {
+      background: rgba(15, 17, 24, 0.88);
+    }
+
+    .island {
+      background: rgba(5, 6, 9, 0.94);
+      backdrop-filter: blur(38px);
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      border-top: none;
+      box-shadow: 0 14px 40px rgba(0, 0, 0, 0.65), 0 0 32px var(--aura, rgba(255,255,255,0.06));
+      transition: all 0.44s cubic-bezier(0.22, 1, 0.36, 1);
+      overflow: hidden;
+    }
+    .island.drop-hot {
+      border-color: rgba(255, 255, 255, 0.45);
+      box-shadow: 0 18px 54px rgba(0, 0, 0, 0.72), 0 0 40px rgba(255, 255, 255, 0.22);
+    }
+
+    .fluid { transition: all 0.36s cubic-bezier(0.16, 1, 0.3, 1); }
+
+    /* Miller Column scrollbar minimalism */
+    .col-scroll::-webkit-scrollbar { width: 5px; height: 5px; }
+    .col-scroll::-webkit-scrollbar-thumb { background: rgba(255,255,255,0.12); border-radius: 99px; }
+
+    /* Dock hover */
+    .dock-pill {
+      background: rgba(15, 18, 26, 0.62);
+      backdrop-filter: blur(38px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.10);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.62), inset 0 1px 0 rgba(255, 255, 255, 0.18);
+    }
+    .dock-btn { transition: transform 0.22s cubic-bezier(0.16, 1, 0.3, 1); }
+    .dock-btn:hover { transform: translateY(-7px) scale(1.16); }
+  </style>
+</head>
+<body>
+  <div class="os-bg">
+    <!-- Subtle Sequoia twilight hills -->
+    <svg class="pointer-events-none absolute inset-0 w-full h-full" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="fBg1" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#284266" stop-opacity="0.50"/>
+          <stop offset="50%" stop-color="#111C2D" stop-opacity="0.88"/>
+          <stop offset="100%" stop-color="#06090F" stop-opacity="1"/>
+        </linearGradient>
+        <linearGradient id="fBg2" x1="82%" y1="0%" x2="18%" y2="100%">
+          <stop offset="0%" stop-color="#3B3154" stop-opacity="0.34"/>
+          <stop offset="52%" stop-color="#0E1420" stop-opacity="0.93"/>
+          <stop offset="100%" stop-color="#05070B" stop-opacity="1"/>
+        </linearGradient>
+      </defs>
+      <path d="M-100,560 C280,410 660,340 1040,450 C1420,560 1680,410 2020,360 L2020,1150 L-100,1150 Z" fill="url(#fBg1)"/>
+      <path d="M-100,760 C380,580 820,700 1280,560 C1600,460 1820,580 2020,530 L2020,1150 L-100,1150 Z" fill="url(#fBg2)"/>
+    </svg>
+
+    <!-- ==================== 28px SEQUOIA MENU BAR ==================== -->
+    <header class="menubar">
+      <div class="flex items-center gap-3.5 text-white/85">
+        <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+        <span id="mbApp" class="font-semibold text-white">Veil Finder</span>
+        <span class="hidden sm:inline text-white/55">File</span>
+        <span class="hidden sm:inline text-white/55">Edit</span>
+        <span class="hidden md:inline text-white/55">View</span>
+        <span class="hidden md:inline text-white/55">Go</span>
+      </div>
+
+      <!-- Native Hardware Shortcut Test Triggers (Media Skip / Play-Pause / Volume HUD!) -->
+      <div class="flex items-center gap-2 text-white/80">
+        <div class="hidden sm:flex items-center gap-1 bg-white/[0.06] rounded-full px-2 py-0.5 text-xs">
+          <span class="text-white/40 pr-1">Test Keys:</span>
+          <button id="kPlay" class="px-1.5 hover:text-white" title="Hardware Play/Pause Key">⏯</button>
+          <button id="kNext" class="px-1.5 hover:text-white" title="Hardware Next Track Key">⏭</button>
+          <button id="kVolDn" class="px-1.5 hover:text-white" title="Hardware Volume Down">Vol−</button>
+          <button id="kVolUp" class="px-1.5 hover:text-white" title="Hardware Volume Up">Vol+</button>
+        </div>
+        <span id="mbTime" class="num font-medium text-white pl-1">5:57 PM</span>
+      </div>
+    </header>
+
+    <!-- ==================== LIVING DYNAMIC ISLAND (MEDIA + HARDWARE HUD + DROP POCKET!) ==================== -->
+    <div class="fixed top-0 left-1/2 -translate-x-1/2 z-50">
+      <div id="fIsland" class="island flex flex-col justify-between cursor-pointer"
+           style="width: 248px; height: 28px; border-radius: 0 0 16px 16px; padding: 3px 12px;">
+        <!-- Normal Compact Row -->
+        <div id="islNormal" class="flex items-center justify-between gap-2.5 h-[22px] shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="islThumb" class="w-3.5 h-3.5 rounded-[4px] shrink-0" style="background:linear-gradient(135deg,#0ea5e9,#312e81)"></span>
+            <span id="islMini" class="text-xs font-medium text-white/92 truncate">Midnight City</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="pktCnt" class="hidden px-1.5 rounded-full bg-white/15 text-xs num">0</span>
+            <canvas id="fWave" width="28" height="12"></canvas>
+          </div>
+        </div>
+
+        <!-- Hardware Volume / Media Skip Micro-HUD (wakes up automatically on keyboard keys!) -->
+        <div id="islHud" class="hidden items-center justify-between gap-3 h-[22px] shrink-0 text-xs">
+          <span id="hudLabel" class="text-white/90 font-medium whitespace-nowrap">Volume</span>
+          <div class="flex-1 h-1.5 rounded-full bg-white/15 overflow-hidden">
+            <div id="hudBar" class="h-full bg-white rounded-full transition-all duration-150" style="width: 68%;"></div>
+          </div>
+          <span id="hudVal" class="mono text-white/75 w-8 text-right">68%</span>
+        </div>
+
+        <!-- Expanded Pocket State when dragging from Finder! -->
+        <div id="islPocket" class="hidden pt-2 pb-1 text-xs space-y-1.5">
+          <div class="flex justify-between text-white/50"><span>Island Drop Pocket</span><span id="pktSub">Drop file here</span></div>
+          <div id="pktItems" class="flex flex-wrap gap-1.5"></div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== MAIN NATIVE APP WINDOW STAGE ==================== -->
+    <main class="fixed inset-x-4 md:inset-x-10 top-11 bottom-20 z-20 flex items-center justify-center">
+
+      <!-- ================= APP 1: VEIL FINDER (MILLER COLUMNS + LIST + GRID + TABS + SPACEBAR QUICK LOOK) ================= -->
+      <section id="app-finder" class="app-win glass w-full max-w-[1060px] h-full max-h-[660px] rounded-[18px] overflow-hidden flex flex-col">
+        <!-- Finder Header & Tabs Bar -->
+        <div class="h-11 px-3.5 bg-[#11141E]/80 border-b border-white/[0.065] flex items-center justify-between gap-3 shrink-0">
+          <!-- Traffic Lights + Back/Fwd + Path -->
+          <div class="flex items-center gap-3 min-w-0">
+            <div class="flex items-center gap-2 shrink-0">
+              <span class="w-3 h-3 rounded-full bg-[#ff5f57]"></span>
+              <span class="w-3 h-3 rounded-full bg-[#febc2e]"></span>
+              <span class="w-3 h-3 rounded-full bg-[#28c840]"></span>
+            </div>
+            <div class="flex items-center gap-1 text-white/55">
+              <button class="w-6 h-6 rounded-md hover:bg-white/[0.08] flex items-center justify-center">‹</button>
+              <button class="w-6 h-6 rounded-md hover:bg-white/[0.08] flex items-center justify-center">›</button>
+            </div>
+            <div id="pathCrumb" class="text-xs font-medium text-white/90 truncate">Projects / veil-sequoia</div>
+          </div>
+
+          <!-- View Switcher (Miller Columns / List / Grid) + Quick Look + Search -->
+          <div class="flex items-center gap-2 shrink-0">
+            <div class="flex items-center bg-white/[0.06] rounded-lg p-0.5 text-xs">
+              <button class="v-mode px-2.5 py-1 rounded-md bg-white/14 text-white font-medium transition" data-v="columns" title="macOS Miller Columns">Columns</button>
+              <button class="v-mode px-2.5 py-1 rounded-md text-white/55 hover:text-white transition" data-v="list" title="List View">List</button>
+              <button class="v-mode px-2.5 py-1 rounded-md text-white/55 hover:text-white transition" data-v="grid" title="Icon Grid">Grid</button>
+            </div>
+
+            <button id="btnQuickLook" class="px-2.5 py-1 rounded-lg bg-white/[0.07] hover:bg-white/[0.15] border border-white/[0.08] text-xs text-white/85 flex items-center gap-1.5 transition" title="Quick Look selected file (Spacebar)">
+              <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M1 12s4-7 11-7 11 7 11 7-4 7-11 7S1 12 1 12z"/><circle cx="12" cy="12" r="3"/></svg>
+              <span class="hidden sm:inline">Space</span>
+            </button>
+
+            <div class="hidden md:flex items-center gap-1.5 px-2.5 py-1 rounded-lg bg-white/[0.05] border border-white/[0.07] w-40">
+              <svg class="w-3.5 h-3.5 text-white/40" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+              <input id="fFilter" type="text" placeholder="Filter..." class="w-full bg-transparent text-xs text-white placeholder-white/35 outline-none select-text"/>
+            </div>
+          </div>
+        </div>
+
+        <!-- Finder Tabs Strip -->
+        <div class="h-8 px-2 bg-[#0E1018]/90 border-b border-white/[0.055] flex items-center gap-1 text-xs shrink-0">
+          <button class="f-tab flex-1 max-w-[200px] h-6 px-3 rounded-md bg-white/[0.09] text-white font-medium text-left truncate" data-folder="projects">Projects</button>
+          <button class="f-tab flex-1 max-w-[200px] h-6 px-3 rounded-md text-white/50 hover:bg-white/[0.05] hover:text-white/85 text-left truncate" data-folder="downloads">Downloads</button>
+          <button class="f-tab flex-1 max-w-[200px] h-6 px-3 rounded-md text-white/50 hover:bg-white/[0.05] hover:text-white/85 text-left truncate" data-folder="study">University</button>
+        </div>
+
+        <!-- Finder Body: Frosted DWM Acrylic Sidebar + Dynamic View Canvas -->
+        <div class="flex-1 flex min-h-0">
+          <!-- Frosted Sidebar -->
+          <aside class="app-sidebar w-44 md:w-48 p-3 space-y-4 text-xs shrink-0 overflow-y-auto col-scroll">
+            <div class="space-y-0.5">
+              <div class="px-2 pb-1 text-white/35 font-medium">Favorites</div>
+              <button class="sb-loc w-full px-2.5 py-1.5 rounded-lg bg-white/[0.10] text-white text-left flex items-center gap-2" data-folder="projects">
+                <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+                <span>Projects</span>
+              </button>
+              <button class="sb-loc w-full px-2.5 py-1.5 rounded-lg text-white/65 hover:bg-white/[0.06] text-left flex items-center gap-2" data-folder="downloads">
+                <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M12 3v12m0 0l-4-4m4 4l4-4M4 19h16"/></svg>
+                <span>Downloads</span>
+              </button>
+              <button class="sb-loc w-full px-2.5 py-1.5 rounded-lg text-white/65 hover:bg-white/[0.06] text-left flex items-center gap-2" data-folder="study">
+                <svg class="w-3.5 h-3.5 text-indigo-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M4 19.5A2.5 2.5 0 016.5 17H20"/><path d="M6.5 2H20v20H6.5A2.5 2.5 0 014 19.5v-15A2.5 2.5 0 016.5 2z"/></svg>
+                <span>University</span>
+              </button>
+            </div>
+
+            <div class="space-y-0.5">
+              <div class="px-2 pb-1 text-white/35 font-medium">Locations</div>
+              <div class="px-2.5 py-1.5 text-white/60 flex items-center justify-between"><span>Local Disk (C:)</span><span class="mono text-white/35">240G</span></div>
+              <div class="px-2.5 py-1.5 text-white/60 flex items-center justify-between"><span>Recycle Bin</span><span class="mono text-white/35">4</span></div>
+            </div>
+
+            <div class="space-y-1 pt-2 border-t border-white/[0.06]">
+              <div class="px-2 text-white/35 font-medium">Quick Actions</div>
+              <div class="px-2 text-white/45 leading-relaxed">
+                Select any file &amp; press <kbd class="px-1 py-0.5 rounded bg-white/10 text-white/80 mono">Space</kbd> for Quick Look, or drag straight up into the Island.
+              </div>
+            </div>
+          </aside>
+
+          <!-- Main Finder Content Area (Columns / List / Grid) -->
+          <div id="finderCanvas" class="app-body flex-1 flex min-w-0 overflow-hidden"></div>
+        </div>
+
+        <!-- Bottom Status Footer -->
+        <div class="h-7 px-4 bg-[#0D1017] border-t border-white/[0.055] flex items-center justify-between text-xs text-white/45 shrink-0">
+          <span id="fStatus">5 items · 240.8 GB available</span>
+          <span>Double-click or press Space for Quick Look · Drag any item to Dynamic Island Pocket</span>
+        </div>
+      </section>
+
+      <!-- ================= APP 2: VEIL ACTIVITY MONITOR & SETTINGS ================= -->
+      <section id="app-monitor" class="app-win hidden glass w-full max-w-[820px] h-[520px] rounded-[18px] overflow-hidden flex flex-col">
+        <div class="h-11 px-4 bg-[#11141E]/80 border-b border-white/[0.065] flex items-center justify-between text-xs shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="flex gap-2"><span class="w-3 h-3 rounded-full bg-[#ff5f57]"></span><span class="w-3 h-3 rounded-full bg-[#febc2e]"></span><span class="w-3 h-3 rounded-full bg-[#28c840]"></span></div>
+            <span class="font-medium text-white">Veil Activity Monitor</span>
+          </div>
+          <span class="mono text-white/45">Replaces Win10 Task Manager · Ctrl+Shift+Esc</span>
+        </div>
+        <div class="flex-1 app-body p-5 space-y-4 overflow-y-auto col-scroll text-xs">
+          <div class="grid grid-cols-3 gap-3">
+            <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.07]"><div class="text-white/45">CPU Usage</div><div class="mono text-2xl text-white mt-1">16.4%</div></div>
+            <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.07]"><div class="text-white/45">Memory</div><div class="mono text-2xl text-white mt-1">6.8 / 16 GB</div></div>
+            <div class="p-3.5 rounded-2xl bg-white/[0.04] border border-white/[0.07]"><div class="text-white/45">Veil Shell Footprint</div><div class="mono text-2xl text-emerald-300 mt-1">~118 MB</div></div>
+          </div>
+          <div class="rounded-2xl border border-white/[0.07] overflow-hidden">
+            <div class="grid grid-cols-12 px-4 py-2 bg-white/[0.04] text-white/45 font-medium">
+              <span class="col-span-5">Process</span><span class="col-span-2 text-right">CPU</span><span class="col-span-3 text-right">Memory</span><span class="col-span-2 text-right">Action</span>
+            </div>
+            <div class="divide-y divide-white/[0.05]">
+              <div class="grid grid-cols-12 px-4 py-2.5 items-center hover:bg-white/[0.03]"><span class="col-span-5 text-white/90">Google Chrome</span><span class="col-span-2 text-right mono">6.2%</span><span class="col-span-3 text-right mono text-white/65">1,420 MB</span><span class="col-span-2 text-right"><button class="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-rose-500/30 text-white/75">End</button></span></div>
+              <div class="grid grid-cols-12 px-4 py-2.5 items-center hover:bg-white/[0.03]"><span class="col-span-5 text-white/90">Visual Studio Code</span><span class="col-span-2 text-right mono">4.1%</span><span class="col-span-3 text-right mono text-white/65">890 MB</span><span class="col-span-2 text-right"><button class="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-rose-500/30 text-white/75">End</button></span></div>
+              <div class="grid grid-cols-12 px-4 py-2.5 items-center hover:bg-white/[0.03]"><span class="col-span-5 text-white/90">Spotify</span><span class="col-span-2 text-right mono">1.8%</span><span class="col-span-3 text-right mono text-white/65">265 MB</span><span class="col-span-2 text-right"><button class="px-2 py-0.5 rounded bg-white/[0.07] hover:bg-rose-500/30 text-white/75">End</button></span></div>
+              <div class="grid grid-cols-12 px-4 py-2.5 items-center hover:bg-white/[0.03]"><span class="col-span-5 text-emerald-300">veil-bridge.exe (C# Daemon)</span><span class="col-span-2 text-right mono">0.2%</span><span class="col-span-3 text-right mono text-white/65">14 MB</span><span class="col-span-2 text-right text-white/35">Native</span></div>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= APP 3: VEIL NOTES (REPLACES NOTEPAD) ================= -->
+      <section id="app-notes" class="app-win hidden glass w-full max-w-[780px] h-[500px] rounded-[18px] overflow-hidden flex flex-col">
+        <div class="h-11 px-4 bg-[#11141E]/80 border-b border-white/[0.065] flex items-center justify-between text-xs shrink-0">
+          <div class="flex items-center gap-3">
+            <div class="flex gap-2"><span class="w-3 h-3 rounded-full bg-[#ff5f57]"></span><span class="w-3 h-3 rounded-full bg-[#febc2e]"></span><span class="w-3 h-3 rounded-full bg-[#28c840]"></span></div>
+            <span class="font-medium text-white">Veil Notes</span>
+          </div>
+          <span class="text-white/40">Synced with Wing Scratchpad · Replaces Notepad</span>
+        </div>
+        <div class="flex-1 flex min-h-0">
+          <div class="app-sidebar w-48 p-3 space-y-1.5 text-xs">
+            <div class="p-2.5 rounded-xl bg-white/[0.10]"><div class="font-medium text-white">Wing Scratchpad</div><div class="text-white/45 truncate mt-0.5">Live synced...</div></div>
+            <div class="p-2.5 rounded-xl hover:bg-white/[0.05] text-white/65"><div class="font-medium">Queueing Formulas</div><div class="text-white/40 truncate mt-0.5">M/M/1, Little's Law</div></div>
+            <div class="p-2.5 rounded-xl hover:bg-white/[0.05] text-white/65"><div class="font-medium">Japanese Vocab</div><div class="text-white/40 truncate mt-0.5">JLPT N4 review</div></div>
+          </div>
+          <div contenteditable="true" class="app-body flex-1 p-6 text-sm leading-7 text-white/85 outline-none select-text">
+            <div class="text-lg font-medium text-white mb-2">Wing Scratchpad</div>
+            Everything you jot in the left-edge Utility Wing appears here automatically — plus Veil Notes opens .md, .txt, and .json files cleanly in frosted glass instead of harsh white Windows 10 Notepad.
+          </div>
+        </div>
+      </section>
+
+      <!-- ================= APP 4: VEIL CALCULATOR (BRAUN / macOS GLASS) ================= -->
+      <section id="app-calc" class="app-win hidden glass w-[300px] rounded-[24px] overflow-hidden flex flex-col">
+        <div class="h-10 px-4 flex items-center justify-between text-xs">
+          <div class="flex gap-1.5"><span class="w-2.5 h-2.5 rounded-full bg-[#ff5f57]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#febc2e]"></span><span class="w-2.5 h-2.5 rounded-full bg-[#28c840]"></span></div>
+          <span class="text-white/45">Calculator</span>
+        </div>
+        <div class="px-5 pt-2 pb-4 text-right">
+          <div id="calcExpr" class="mono text-xs text-white/40 h-4">1920 / 16 * 9</div>
+          <div id="calcDisp" class="mono text-4xl font-light text-white mt-1 truncate">1,080</div>
+        </div>
+        <div class="p-3 grid grid-cols-4 gap-2 text-sm font-medium bg-black/25">
+          <button class="c-k h-12 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] text-white/80" data-k="C">AC</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] text-white/80" data-k="(">(</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.08] hover:bg-white/[0.15] text-white/80" data-k=")">)</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.15] hover:bg-white/[0.24] text-sky-300" data-k="/">÷</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="7">7</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="8">8</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="9">9</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.15] hover:bg-white/[0.24] text-sky-300" data-k="*">×</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="4">4</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="5">5</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="6">6</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.15] hover:bg-white/[0.24] text-sky-300" data-k="-">−</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="1">1</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="2">2</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="3">3</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.15] hover:bg-white/[0.24] text-sky-300" data-k="+">+</button>
+          <button class="c-k col-span-2 h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k="0">0</button>
+          <button class="c-k h-12 rounded-2xl bg-white/[0.05] hover:bg-white/[0.12]" data-k=".">.</button>
+          <button class="c-k h-12 rounded-2xl bg-white text-black font-semibold hover:opacity-90" data-k="=">=</button>
+        </div>
+      </section>
+    </main>
+
+    <!-- ==================== VEIL QUICK LOOK OVERLAY (SPACEBAR INSTANT PREVIEW — REPLACES WIN10 PHOTOS!) ==================== -->
+    <div id="qlModal" class="fluid fixed inset-0 z-50 bg-black/50 backdrop-blur-md flex items-center justify-center p-6 opacity-0 pointer-events-none scale-95">
+      <div class="glass w-full max-w-[660px] rounded-[22px] overflow-hidden flex flex-col">
+        <div class="h-11 px-4 bg-[#10131C]/85 border-b border-white/[0.07] flex items-center justify-between text-xs">
+          <div class="flex items-center gap-2.5">
+            <span id="qlName" class="font-medium text-white">Preview</span>
+            <span id="qlMeta" class="mono text-white/45">PDF · 4.2 MB</span>
+          </div>
+          <div class="flex items-center gap-2">
+            <span class="px-2 py-0.5 rounded bg-white/[0.08] text-white/65 mono">Space / Esc</span>
+            <button id="qlClose" class="w-6 h-6 rounded-full bg-white/10 hover:bg-white/20 flex items-center justify-center">✕</button>
+          </div>
+        </div>
+        <div id="qlBody" class="p-6 bg-[#0B0E15]/90 min-h-[340px] flex items-center justify-center"></div>
+      </div>
+    </div>
+
+    <!-- ==================== SUITE SWITCHER DOCK (CLICK TO PREVIEW EACH VEIL NATIVE APP!) ==================== -->
+    <nav class="fixed bottom-3 left-1/2 -translate-x-1/2 z-40">
+      <div class="dock-pill rounded-[22px] px-3.5 py-2 flex items-center gap-2.5 text-xs">
+        <button class="dock-btn sw-app flex flex-col items-center gap-1 px-2" data-app="finder" title="Veil Finder (Win+E)">
+          <div class="w-10 h-10 rounded-[12px] bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] border border-white/20 shadow-lg flex items-center justify-center text-white">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+          </div>
+          <span class="text-white/90">Finder</span>
+        </button>
+
+        <button class="dock-btn sw-app flex flex-col items-center gap-1 px-2" data-app="monitor" title="Veil Activity Monitor (Ctrl+Shift+Esc)">
+          <div class="w-10 h-10 rounded-[12px] bg-gradient-to-b from-[#27272a] to-[#09090b] border border-white/20 shadow-lg flex items-center justify-center text-emerald-300">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="22 12 18 12 15 21 9 3 6 12 2 12"/></svg>
+          </div>
+          <span class="text-white/70">Monitor</span>
+        </button>
+
+        <button class="dock-btn sw-app flex flex-col items-center gap-1 px-2" data-app="notes" title="Veil Notes (Replaces Notepad)">
+          <div class="w-10 h-10 rounded-[12px] bg-gradient-to-b from-[#f59e0b] to-[#b45309] border border-white/20 shadow-lg flex items-center justify-center text-white">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M14 2H6a2 2 0 00-2 2v16a2 2 0 002 2h12a2 2 0 002-2V8z"/><polyline points="14 2 14 8 20 8"/><line x1="8" y1="13" x2="16" y2="13"/><line x1="8" y1="17" x2="13" y2="17"/></svg>
+          </div>
+          <span class="text-white/70">Notes</span>
+        </button>
+
+        <button class="dock-btn sw-app flex flex-col items-center gap-1 px-2" data-app="calc" title="Veil Calculator">
+          <div class="w-10 h-10 rounded-[12px] bg-gradient-to-b from-[#3f3f46] to-[#18181b] border border-white/20 shadow-lg flex items-center justify-center text-white">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="4" y="2" width="16" height="20" rx="3"/><line x1="8" y1="6" x2="16" y2="6"/><line x1="8" y1="12" x2="10" y2="12"/><line x1="14" y1="12" x2="16" y2="12"/><line x1="8" y1="16" x2="10" y2="16"/><line x1="14" y1="16" x2="16" y2="16"/></svg>
+          </div>
+          <span class="text-white/70">Calc</span>
+        </button>
+      </div>
+    </nav>
+  </div>
+
+  <script>
+    // ==================== HARMONIC WAVE + HARDWARE MEDIA/VOLUME HUD ====================
+    const wc = document.getElementById('fWave'), wctx = wc.getContext('2d');
+    let playing = true, ph = 0, amp = 1, vol = 68, hudTimer = null;
+    const tracks = ['Midnight City', 'Cornfield Chase', 'Resonance'];
+    let tIdx = 0;
+
+    function loopW() {
+      amp += ((playing ? 1 : 0.1) - amp) * 0.1; ph += 0.11;
+      wctx.clearRect(0,0,28,12); wctx.beginPath();
+      for (let x = 0; x <= 28; x++) {
+        const env = Math.sin((x/28)*Math.PI);
+        const y = 6 + Math.sin(x*0.42 + ph)*4.2*env*amp;
+        if (x===0) wctx.moveTo(x,y); else wctx.lineTo(x,y);
+      }
+      wctx.strokeStyle = 'rgba(255,255,255,0.88)'; wctx.lineWidth = 1.3; wctx.lineCap = 'round'; wctx.stroke();
+      requestAnimationFrame(loopW);
+    }
+    requestAnimationFrame(loopW);
+
+    function showIslandHud(label, pct, valText) {
+      const isl = document.getElementById('fIsland');
+      document.getElementById('islNormal').classList.add('hidden');
+      document.getElementById('islPocket').classList.add('hidden');
+      const hud = document.getElementById('islHud');
+      hud.classList.remove('hidden'); hud.classList.add('flex');
+      document.getElementById('hudLabel').textContent = label;
+      document.getElementById('hudBar').style.width = pct + '%';
+      document.getElementById('hudVal').textContent = valText;
+      isl.style.width = '286px'; isl.style.height = '32px';
+      clearTimeout(hudTimer);
+      hudTimer = setTimeout(() => {
+        hud.classList.add('hidden'); hud.classList.remove('flex');
+        document.getElementById('islNormal').classList.remove('hidden');
+        isl.style.width = '248px'; isl.style.height = '28px';
+      }, 1500);
+    }
+
+    document.getElementById('kVolUp').addEventListener('click', () => { vol = Math.min(100, vol + 8); showIslandHud('Volume', vol, vol + '%'); });
+    document.getElementById('kVolDn').addEventListener('click', () => { vol = Math.max(0, vol - 8); showIslandHud('Volume', vol, vol + '%'); });
+    document.getElementById('kPlay').addEventListener('click', () => { playing = !playing; showIslandHud(playing ? 'Playing' : 'Paused', playing ? 100 : 0, playing ? '▶' : '❚❚'); });
+    document.getElementById('kNext').addEventListener('click', () => { tIdx = (tIdx + 1) % tracks.length; document.getElementById('islMini').textContent = tracks[tIdx]; showIslandHud('Next Track', 100, '⏭'); });
+
+    // ==================== VEIL FINDER FILESYSTEM & MILLER COLUMNS ====================
+    const fsData = {
+      projects: {
+        label: 'Projects',
+        subfolders: {
+          'veil-sequoia': [
+            { name: 'veil-bridge.cs', kind: 'code', size: '18 KB', mod: 'Today, 5:54 PM', preview: 'public static void EnableAcrylic(IntPtr hwnd) {\n  // Real Windows 10 DWM Acrylic Glass\n  var policy = new AccentPolicy {\n    AccentState = ACCENT_ENABLE_ACRYLICBLURBEHIND,\n    GradientColor = 0x99121622\n  };\n  SetWindowCompositionAttribute(hwnd, ref data);\n}' },
+            { name: 'Desktop_Mockup.png', kind: 'image', size: '2.4 MB', mod: 'Today, 5:41 PM', preview: 'Sequoia Twilight Glass Render · 1920 × 1080 PNG' },
+            { name: 'Architecture.md', kind: 'md', size: '6.1 KB', mod: 'Today, 5:52 PM', preview: '# VEIL // SEQUOIA OS\n\n- Zero Windows system file patching\n- Real DWM Acrylic + 256×256 Jumbo Icons\n- Native Veil Finder (Miller Columns + Quick Look)' },
+            { name: 'package.json', kind: 'code', size: '1.9 KB', mod: 'Yesterday', preview: '{\n  "name": "veil-sequoia-os",\n  "version": "1.0.0",\n  "main": "dist/main/index.js"\n}' }
+          ],
+          'japanese-study': [
+            { name: 'Kanji_N4_Sheet.pdf', kind: 'pdf', size: '3.8 MB', mod: 'Dec 20', preview: 'JLPT N4 Kanji & Grammar Condensed Reference · 14 Pages' },
+            { name: 'Vocab_Notes.md', kind: 'md', size: '4.2 KB', mod: 'Dec 19', preview: '# Chapter 7 Vocabulary\n\n- 静か (しずか) — quiet, calm\n- 透明 (とうめい) — transparent' }
+          ]
+        }
+      },
+      downloads: {
+        label: 'Downloads',
+        subfolders: {
+          'Today': [
+            { name: 'HW4_Solutions.pdf', kind: 'pdf', size: '4.2 MB', mod: '14m ago', preview: 'MTH212 Queueing Theory · M/M/1 & M/M/c Solutions · 9 Pages' },
+            { name: 'Screenshot_1748.png', kind: 'image', size: '1.6 MB', mod: '2m ago', preview: 'Desktop Capture · 1920 × 1080 PNG' },
+            { name: 'dataset_clean.csv', kind: 'code', size: '840 KB', mod: '1h ago', preview: 'timestamp,arrival_rate,service_rate,wait_ms\n09:00,4.2,6.0,118\n09:05,4.8,6.0,164' }
+          ]
+        }
+      },
+      study: {
+        label: 'University',
+        subfolders: {
+          'Queueing Theory': [
+            { name: 'Lecture_07.pdf', kind: 'pdf', size: '5.1 MB', mod: 'Dec 16', preview: 'Birth-Death Processes & Markovian Queues · 32 Slides' },
+            { name: 'Simulation.py', kind: 'code', size: '3.4 KB', mod: 'Dec 16', preview: 'import random\ndef simulate_mm1(lam, mu, n=10000):\n    return lam / (mu * (mu - lam))' }
+          ]
+        }
+      }
+    };
+
+    let curFolder = 'projects', curSub = 'veil-sequoia', curView = 'columns', selFile = null, filterQ = '';
+    const pocket = [];
+
+    function fileBadge(kind) {
+      if (kind === 'image') return '<span class="w-5 h-5 rounded-md bg-sky-500/20 border border-sky-300/30 text-sky-200 flex items-center justify-center mono text-[10px] shrink-0">IMG</span>';
+      if (kind === 'pdf') return '<span class="w-5 h-5 rounded-md bg-rose-500/20 border border-rose-300/30 text-rose-200 flex items-center justify-center mono text-[10px] shrink-0">PDF</span>';
+      if (kind === 'md') return '<span class="w-5 h-5 rounded-md bg-amber-500/20 border border-amber-300/30 text-amber-200 flex items-center justify-center mono text-[10px] shrink-0">MD</span>';
+      return '<span class="w-5 h-5 rounded-md bg-emerald-500/20 border border-emerald-300/30 text-emerald-200 flex items-center justify-center mono text-[10px] shrink-0">{}</span>';
+    }
+
+    function renderFinder() {
+      const root = fsData[curFolder];
+      const subNames = Object.keys(root.subfolders);
+      if (!root.subfolders[curSub]) curSub = subNames[0];
+      const allFiles = root.subfolders[curSub];
+      const files = allFiles.filter(f => f.name.toLowerCase().includes(filterQ.toLowerCase()));
+      if (!selFile || !files.includes(selFile)) selFile = files[0] || null;
+
+      document.getElementById('pathCrumb').textContent = `${root.label}  /  ${curSub}`;
+      document.getElementById('fStatus').textContent = `${files.length} items · Selected: ${selFile ? selFile.name : 'None'}`;
+
+      const canvas = document.getElementById('finderCanvas');
+      if (curView === 'columns') {
+        // AUTHENTIC macOS MILLER COLUMNS (Col 1: Subfolders | Col 2: Files | Col 3: Instant Live Inspector!)
+        canvas.innerHTML = `
+          <div class="w-44 border-r border-white/[0.06] p-2 space-y-0.5 overflow-y-auto col-scroll text-xs shrink-0">
+            ${subNames.map(s => `
+              <button data-sub="${s}" class="w-full px-2.5 py-1.5 rounded-lg flex items-center justify-between text-left transition ${s === curSub ? 'bg-sky-500/25 text-white font-medium' : 'text-white/70 hover:bg-white/[0.06]'}">
+                <span class="truncate">${s}</span><span class="text-white/40">›</span>
+              </button>
+            `).join('')}
+          </div>
+          <div class="w-60 border-r border-white/[0.06] p-2 space-y-0.5 overflow-y-auto col-scroll text-xs shrink-0">
+            ${files.map((f, i) => `
+              <div draggable="true" data-fi="${i}" class="f-row px-2.5 py-1.5 rounded-lg flex items-center gap-2 cursor-pointer transition ${selFile === f ? 'bg-sky-500/25 text-white font-medium' : 'text-white/75 hover:bg-white/[0.06]'}">
+                ${fileBadge(f.kind)}
+                <span class="truncate flex-1">${f.name}</span>
+              </div>
+            `).join('')}
+          </div>
+          <div class="flex-1 p-5 flex flex-col justify-between overflow-y-auto col-scroll text-xs">
+            ${selFile ? `
+              <div class="space-y-4">
+                <div class="aspect-[16/10] max-h-44 rounded-2xl bg-black/35 border border-white/[0.08] p-4 flex items-center justify-center overflow-hidden">
+                  ${renderMiniPreview(selFile)}
+                </div>
+                <div>
+                  <div class="text-sm font-medium text-white">${selFile.name}</div>
+                  <div class="text-white/45 mt-0.5">${selFile.kind.toUpperCase()} · ${selFile.size}</div>
+                </div>
+                <div class="space-y-1.5 pt-2 border-t border-white/[0.07] text-white/60">
+                  <div class="flex justify-between"><span>Modified</span><span class="text-white/85">${selFile.mod}</span></div>
+                  <div class="flex justify-between"><span>Location</span><span class="mono text-white/80">C:\\Users\\Omar\\${curSub}</span></div>
+                </div>
+              </div>
+              <div class="flex items-center gap-2 pt-4">
+                <button id="colQL" class="flex-1 py-2 rounded-xl bg-white/[0.10] hover:bg-white/[0.18] text-white font-medium transition">Quick Look (Space)</button>
+                <button id="colStash" class="px-3 py-2 rounded-xl bg-white/[0.06] hover:bg-white/[0.14] text-white/80 transition">→ Island</button>
+              </div>
+            ` : '<div class="text-white/40 m-auto">No matching files</div>'}
+          </div>`;
+      } else if (curView === 'list') {
+        canvas.innerHTML = `
+          <div class="flex-1 p-3 overflow-y-auto col-scroll text-xs">
+            <div class="grid grid-cols-12 px-3 py-1.5 text-white/40 border-b border-white/[0.06]">
+              <span class="col-span-6">Name</span><span class="col-span-3">Modified</span><span class="col-span-3 text-right">Size</span>
+            </div>
+            <div class="divide-y divide-white/[0.04]">
+              ${files.map((f, i) => `
+                <div draggable="true" data-fi="${i}" class="f-row grid grid-cols-12 px-3 py-2 items-center rounded-lg cursor-pointer ${selFile === f ? 'bg-sky-500/20 text-white' : 'text-white/80 hover:bg-white/[0.05]'}">
+                  <div class="col-span-6 flex items-center gap-2.5 truncate">${fileBadge(f.kind)}<span class="truncate">${f.name}</span></div>
+                  <div class="col-span-3 text-white/50">${f.mod}</div>
+                  <div class="col-span-3 text-right mono text-white/55">${f.size}</div>
+                </div>
+              `).join('')}
+            </div>
+          </div>`;
+      } else {
+        canvas.innerHTML = `
+          <div class="flex-1 p-5 grid grid-cols-2 sm:grid-cols-4 gap-3 content-start overflow-y-auto col-scroll text-xs">
+            ${files.map((f, i) => `
+              <div draggable="true" data-fi="${i}" class="f-row p-3 rounded-2xl border cursor-pointer flex flex-col items-center gap-2.5 text-center transition ${selFile === f ? 'bg-sky-500/20 border-sky-400/45 text-white' : 'bg-white/[0.03] border-white/[0.06] hover:bg-white/[0.07] text-white/80'}">
+                <div class="w-16 h-14 rounded-xl bg-black/35 border border-white/[0.08] flex items-center justify-center">${fileBadge(f.kind)}</div>
+                <div class="truncate w-full font-medium">${f.name}</div>
+                <div class="mono text-white/40">${f.size}</div>
+              </div>
+            `).join('')}
+          </div>`;
+      }
+
+      // Bind dynamic Finder events
+      canvas.querySelectorAll('[data-sub]').forEach(b => b.addEventListener('click', () => { curSub = b.dataset.sub; selFile = null; renderFinder(); }));
+      canvas.querySelectorAll('.f-row').forEach(el => {
+        const f = files[Number(el.dataset.fi)];
+        el.addEventListener('click', () => { selFile = f; renderFinder(); });
+        el.addEventListener('dblclick', () => openQuickLook(f));
+        el.addEventListener('dragstart', e => {
+          e.dataTransfer.setData('text/plain', f.name);
+          openIslandPocketDrop(true);
+        });
+        el.addEventListener('dragend', () => setTimeout(() => openIslandPocketDrop(false), 1200));
+      });
+      const cql = document.getElementById('colQL'); if (cql) cql.addEventListener('click', () => openQuickLook(selFile));
+      const cst = document.getElementById('colStash'); if (cst) cst.addEventListener('click', () => stashToIsland(selFile.name));
+    }
+
+    function renderMiniPreview(f) {
+      if (f.kind === 'image') return `<div class="w-full h-full rounded-xl relative overflow-hidden flex items-end p-3" style="background:linear-gradient(135deg,#1e3a5f,#0f172a,#312e81)"><span class="text-xs text-white/85">${f.preview}</span></div>`;
+      if (f.kind === 'pdf') return `<div class="w-full h-full rounded-xl bg-white/[0.05] border border-white/10 p-3 flex flex-col justify-between text-left"><span class="mono text-rose-300 text-xs">PDF DOCUMENT</span><span class="text-white/80 leading-relaxed">${f.preview}</span></div>`;
+      return `<pre class="w-full h-full mono text-[11px] leading-5 text-white/75 overflow-hidden text-left whitespace-pre-wrap">${f.preview}</pre>`;
+    }
+
+    // Quick Look (Spacebar!)
+    let qlOpen = false;
+    function openQuickLook(f) {
+      if (!f) return;
+      qlOpen = true;
+      document.getElementById('qlName').textContent = f.name;
+      document.getElementById('qlMeta').textContent = `${f.kind.toUpperCase()} · ${f.size}`;
+      document.getElementById('qlBody').innerHTML = `
+        <div class="w-full space-y-4">
+          <div class="rounded-2xl bg-black/40 border border-white/[0.08] p-6 min-h-[260px] flex items-center justify-center">
+            ${f.kind === 'image'
+              ? `<div class="w-full h-64 rounded-xl flex flex-col justify-end p-5" style="background:linear-gradient(135deg,#1e3a5f,#111827,#312e81)"><div class="text-sm font-medium text-white">${f.name}</div><div class="text-xs text-white/65">${f.preview}</div></div>`
+              : `<pre class="w-full mono text-xs leading-6 text-white/85 whitespace-pre-wrap">${f.preview}</pre>`}
+          </div>
+          <div class="flex justify-between text-xs text-white/45">
+            <span>Native Veil Quick Look — replaces Windows 10 Photos &amp; quick viewer</span>
+            <span>Modified ${f.mod}</span>
+          </div>
+        </div>`;
+      const m = document.getElementById('qlModal');
+      m.style.opacity = '1'; m.style.pointerEvents = 'auto'; m.style.transform = 'scale(1)';
+    }
+    function closeQuickLook() {
+      qlOpen = false;
+      const m = document.getElementById('qlModal');
+      m.style.opacity = '0'; m.style.pointerEvents = 'none'; m.style.transform = 'scale(0.95)';
+    }
+    document.getElementById('btnQuickLook').addEventListener('click', () => openQuickLook(selFile));
+    document.getElementById('qlClose').addEventListener('click', closeQuickLook);
+    document.getElementById('qlModal').addEventListener('click', e => { if (e.target.id === 'qlModal') closeQuickLook(); });
+
+    // Dynamic Island Drop Pocket from Finder
+    const fIsl = document.getElementById('fIsland');
+    function openIslandPocketDrop(show) {
+      fIsl.classList.toggle('drop-hot', show);
+      document.getElementById('islPocket').classList.toggle('hidden', !show);
+      fIsl.style.width = show ? '360px' : '248px';
+      fIsl.style.height = show ? '106px' : '28px';
+      fIsl.style.borderRadius = show ? '0 0 24px 24px' : '0 0 16px 16px';
+      fIsl.style.padding = show ? '8px 14px' : '3px 12px';
+    }
+    function stashToIsland(name) {
+      if (!pocket.includes(name)) pocket.unshift(name);
+      const cnt = document.getElementById('pktCnt');
+      cnt.textContent = pocket.length; cnt.classList.remove('hidden');
+      document.getElementById('pktSub').textContent = `${pocket.length} stashed`;
+      document.getElementById('pktItems').innerHTML = pocket.map(p => `<span class="px-2 py-1 rounded-lg bg-white/12 text-white/90">${p}</span>`).join('');
+      openIslandPocketDrop(true);
+      setTimeout(() => openIslandPocketDrop(false), 1800);
+    }
+    fIsl.addEventListener('dragover', e => { e.preventDefault(); fIsl.classList.add('drop-hot'); });
+    fIsl.addEventListener('drop', e => { e.preventDefault(); const n = e.dataTransfer.getData('text/plain'); if (n) stashToIsland(n); });
+    fIsl.addEventListener('click', () => {
+      const open = document.getElementById('islPocket').classList.contains('hidden');
+      openIslandPocketDrop(open);
+    });
+
+    // Finder controls
+    document.querySelectorAll('.v-mode').forEach(b => b.addEventListener('click', () => {
+      curView = b.dataset.v;
+      document.querySelectorAll('.v-mode').forEach(x => x.className = x.dataset.v === curView ? 'v-mode px-2.5 py-1 rounded-md bg-white/14 text-white font-medium transition' : 'v-mode px-2.5 py-1 rounded-md text-white/55 hover:text-white transition');
+      renderFinder();
+    }));
+    function switchFolder(f) {
+      curFolder = f; selFile = null;
+      document.querySelectorAll('.sb-loc').forEach(x => x.className = x.dataset.folder === f ? 'sb-loc w-full px-2.5 py-1.5 rounded-lg bg-white/[0.10] text-white text-left flex items-center gap-2' : 'sb-loc w-full px-2.5 py-1.5 rounded-lg text-white/65 hover:bg-white/[0.06] text-left flex items-center gap-2');
+      document.querySelectorAll('.f-tab').forEach(x => x.className = x.dataset.folder === f ? 'f-tab flex-1 max-w-[200px] h-6 px-3 rounded-md bg-white/[0.09] text-white font-medium text-left truncate' : 'f-tab flex-1 max-w-[200px] h-6 px-3 rounded-md text-white/50 hover:bg-white/[0.05] hover:text-white/85 text-left truncate');
+      renderFinder();
+    }
+    document.querySelectorAll('.sb-loc, .f-tab').forEach(b => b.addEventListener('click', () => switchFolder(b.dataset.folder)));
+    document.getElementById('fFilter').addEventListener('input', e => { filterQ = e.target.value; renderFinder(); });
+
+    // Switch between the 4 Native Veil Apps from the Dock!
+    const appTitles = { finder: 'Veil Finder', monitor: 'Veil Activity Monitor', notes: 'Veil Notes', calc: 'Veil Calculator' };
+    document.querySelectorAll('.sw-app').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.app;
+      document.querySelectorAll('.app-win').forEach(w => w.classList.add('hidden'));
+      document.getElementById('app-' + k).classList.remove('hidden');
+      document.getElementById('mbApp').textContent = appTitles[k];
+    }));
+
+    // Working Braun/macOS Glass Calculator
+    let calcBuf = '';
+    document.querySelectorAll('.c-k').forEach(b => b.addEventListener('click', () => {
+      const k = b.dataset.k;
+      if (k === 'C') { calcBuf = ''; document.getElementById('calcDisp').textContent = '0'; document.getElementById('calcExpr').textContent = ''; return; }
+      if (k === '=') {
+        try {
+          const val = Function('"use strict";return (' + (calcBuf || '0') + ')')();
+          document.getElementById('calcExpr').textContent = calcBuf;
+          document.getElementById('calcDisp').textContent = Number(val).toLocaleString();
+          calcBuf = String(val);
+        } catch { document.getElementById('calcDisp').textContent = 'Error'; }
+        return;
+      }
+      calcBuf += k;
+      document.getElementById('calcDisp').textContent = calcBuf;
+    }));
+
+    // Keyboard: Spacebar for Quick Look!
+    window.addEventListener('keydown', e => {
+      if (document.activeElement.tagName === 'INPUT' || document.activeElement.isContentEditable) return;
+      if (e.code === 'Space') { e.preventDefault(); qlOpen ? closeQuickLook() : openQuickLook(selFile); }
+      if (e.key === 'Escape' && qlOpen) closeQuickLook();
+    });
+
+    function tick() { const d = new Date(); document.getElementById('mbTime').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    tick(); setInterval(tick, 10000);
+    renderFinder();
+  </script>
+</body>
+</html>

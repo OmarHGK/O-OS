@@ -1,0 +1,557 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>Aether — Window States &amp; Refined Typography Preview</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    body {
+      margin: 0;
+      padding: 0;
+      font-family: "SF Pro Display", "Inter", "Segoe UI Variable Display", "Segoe UI Variable", "Bahnschrift", system-ui, -apple-system, sans-serif;
+      letter-spacing: -0.012em;
+    }
+    .font-display {
+      font-family: "SF Pro Display", "Inter", "Segoe UI Variable Display", system-ui, sans-serif;
+      letter-spacing: -0.03em;
+    }
+    .font-tech {
+      font-family: "JetBrains Mono", "Cascadia Code", "Consolas", ui-monospace, monospace;
+      font-variant-numeric: tabular-nums;
+      letter-spacing: -0.02em;
+    }
+
+    /* 16:9 simulated Windows 10 1920x1080 display */
+    .screen {
+      position: relative;
+      width: 100%;
+      aspect-ratio: 16 / 9;
+      border-radius: 18px;
+      overflow: hidden;
+      background:
+        radial-gradient(ellipse 72% 56% at 50% 24%, rgba(38, 56, 88, 0.72), transparent 68%),
+        radial-gradient(ellipse 62% 52% at 86% 84%, rgba(28, 38, 66, 0.64), transparent 66%),
+        linear-gradient(155deg, #05070d 0%, #0c1220 50%, #04050a 100%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 30px 72px rgba(0, 0, 0, 0.48);
+      color: #f4f7fb;
+    }
+
+    .glass {
+      background: rgba(11, 14, 22, 0.66);
+      backdrop-filter: blur(28px) saturate(180%);
+      -webkit-backdrop-filter: blur(28px) saturate(180%);
+      border: 1px solid rgba(255, 255, 255, 0.11);
+      box-shadow: 0 22px 54px rgba(0, 0, 0, 0.58), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+    .glass-strong {
+      background: rgba(7, 9, 15, 0.82);
+      backdrop-filter: blur(34px) saturate(185%);
+      -webkit-backdrop-filter: blur(34px) saturate(185%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 28px 66px rgba(0, 0, 0, 0.72), inset 0 1px 0 rgba(255, 255, 255, 0.17);
+    }
+
+    .topbar {
+      position: absolute;
+      top: 0; left: 0; right: 0;
+      height: 30px;
+      padding: 0 14px;
+      display: flex;
+      align-items: center;
+      justify-content: space-between;
+      background: rgba(7, 9, 15, 0.56);
+      backdrop-filter: blur(22px);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+      font-size: 12px;
+      z-index: 30;
+    }
+
+    .island {
+      position: absolute;
+      top: 4px;
+      left: 50%;
+      transform: translateX(-50%);
+      height: 22px;
+      padding: 0 10px;
+      border-radius: 999px;
+      background: rgba(4, 5, 9, 0.94);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 6px 18px rgba(0, 0, 0, 0.68), 0 0 18px rgba(125, 211, 252, 0.20);
+      display: flex;
+      align-items: center;
+      gap: 7px;
+      font-size: 12px;
+      z-index: 35;
+    }
+
+    .dock {
+      position: absolute;
+      bottom: 10px;
+      left: 50%;
+      transform: translateX(-50%);
+      padding: 6px 11px 5px 11px;
+      border-radius: 20px;
+      background: rgba(11, 13, 21, 0.64);
+      backdrop-filter: blur(32px) saturate(190%);
+      border: 1px solid rgba(255, 255, 255, 0.12);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.65), inset 0 1px 0 rgba(255, 255, 255, 0.20);
+      display: flex;
+      align-items: flex-end;
+      gap: 8px;
+      z-index: 30;
+    }
+
+    .dock-slot {
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      gap: 3px;
+    }
+    .dock-icon {
+      width: 34px;
+      height: 34px;
+      border-radius: 11px;
+      border: 1px solid rgba(255, 255, 255, 0.13);
+      box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.18), 0 6px 14px rgba(0, 0, 0, 0.45);
+      display: flex;
+      align-items: center;
+      justify-content: center;
+    }
+    .dot-active {
+      width: 10px; height: 2.5px; border-radius: 999px;
+      background: rgba(255, 255, 255, 0.92);
+      box-shadow: 0 0 8px rgba(255, 255, 255, 0.75);
+    }
+    .dot-min {
+      width: 5px; height: 5px; border-radius: 999px;
+      border: 1px solid rgba(255, 255, 255, 0.65);
+      background: transparent;
+    }
+    .dot-off {
+      width: 4px; height: 2.5px; background: transparent;
+    }
+
+    .focus-halo {
+      border: 1.5px solid rgba(186, 220, 255, 0.58);
+      box-shadow:
+        0 0 0 1px rgba(147, 197, 253, 0.16),
+        0 0 30px rgba(125, 211, 252, 0.18),
+        0 26px 64px rgba(0, 0, 0, 0.68);
+    }
+    .inactive-win {
+      opacity: 0.87;
+      border: 1px solid rgba(255, 255, 255, 0.08);
+      box-shadow: 0 18px 44px rgba(0, 0, 0, 0.48);
+    }
+
+    /* Frosted Glass Snap Drop Zone */
+    .snap-zone {
+      background: rgba(125, 211, 252, 0.07);
+      backdrop-filter: blur(18px);
+      border: 1.5px dashed rgba(186, 220, 255, 0.45);
+      box-shadow: inset 0 0 40px rgba(125, 211, 252, 0.08), 0 16px 40px rgba(0, 0, 0, 0.30);
+    }
+  </style>
+</head>
+<body class="bg-[var(--background)] text-[var(--foreground)] antialiased">
+  <div class="max-w-5xl mx-auto px-5 py-8 space-y-11">
+
+    <!-- HEADER -->
+    <header class="space-y-2 pb-5 border-b border-[var(--border)]">
+      <div class="inline-flex items-center gap-2 px-3 py-1 rounded-full text-xs font-medium bg-[var(--card)] border border-[var(--border)] text-[var(--muted-foreground)]">
+        <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+        Aether · Window Behavior &amp; Typography Spec
+      </div>
+      <h1 class="font-display text-2xl font-semibold text-[var(--foreground)]">Maximized, Minimized, Split View &amp; Typography</h1>
+      <p class="text-sm text-[var(--muted-foreground)] max-w-2xl">
+        Pure vector iconography (zero stock emojis), bundled <strong class="text-[var(--foreground)] font-medium">Geist / Plus Jakarta Sans + JetBrains Mono</strong> typography in the real Windows app, and exact window-state behaviors for maximized, minimized, and split-screen workflows.
+      </p>
+    </header>
+
+    <!-- ===================================================================== -->
+    <!-- 1. MAXIMIZED WINDOW STATE                                             -->
+    <!-- ===================================================================== -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-base font-semibold">1. Maximized Window — Full Screen Space + Smart Auto-Hidden Dock</h2>
+        <span class="font-tech text-xs text-[var(--muted-foreground)]">Reserved Top WorkArea · Zero Tab Clipping · Dock Folds to 3px Pill</span>
+      </div>
+
+      <div class="screen">
+        <!-- Ultra-slim Top Bar -->
+        <div class="topbar">
+          <div class="flex items-center gap-3 text-white/75">
+            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+            <span class="font-medium text-white/95">Google Chrome</span>
+            <span class="text-white/20">|</span>
+            <span class="font-tech text-white/45 hidden sm:inline">CPU 16% · RAM 43%</span>
+          </div>
+          <div class="flex items-center gap-3 text-white/75 font-tech">
+            <span>22°</span>
+            <span class="text-white/95">5:05 PM</span>
+          </div>
+        </div>
+        <div class="island">
+          <span class="w-3.5 h-3.5 rounded-[4px]" style="background:linear-gradient(135deg,#38bdf8,#4f46e5)"></span>
+          <span class="text-white/90 font-medium">Midnight City</span>
+          <span class="flex items-end gap-[1.5px] h-2.5"><span class="w-[1.5px] h-2 bg-sky-300 rounded-full"></span><span class="w-[1.5px] h-full bg-white rounded-full"></span><span class="w-[1.5px] h-1.5 bg-sky-300 rounded-full"></span></span>
+        </div>
+
+        <!-- MAXIMIZED CHROME WINDOW (Sits cleanly below the 30px Top Bar, extends all the way down to bottom!) -->
+        <div class="absolute top-[30px] inset-x-0 bottom-0 bg-[#0d1017] flex flex-col z-10">
+          <!-- Browser Tab Strip (completely unobstructed!) -->
+          <div class="h-9 px-3 bg-[#111520] border-b border-white/[0.06] flex items-center justify-between text-xs">
+            <div class="flex items-center gap-1.5">
+              <div class="px-3 py-1.5 rounded-t-lg bg-[#181d2b] text-white/95 font-medium flex items-center gap-2 border-t border-x border-white/[0.07]">
+                <span class="w-2 h-2 rounded-full bg-sky-400"></span>
+                <span>GitHub · aether-shell</span>
+                <span class="text-white/35 ml-1">×</span>
+              </div>
+              <div class="px-3 py-1.5 text-white/45 flex items-center gap-2">
+                <span>YouTube — Music</span>
+              </div>
+              <div class="px-2 py-1 text-white/40">+</div>
+            </div>
+            <!-- Native Window Controls untouched & clickable -->
+            <div class="flex items-center gap-4 text-white/55 pr-1">
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="5" y1="12" x2="19" y2="12"/></svg>
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="5" y="5" width="14" height="14" rx="1.5"/></svg>
+              <svg class="w-3 h-3" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><line x1="6" y1="6" x2="18" y2="18"/><line x1="18" y1="6" x2="6" y2="18"/></svg>
+            </div>
+          </div>
+
+          <!-- Address Bar -->
+          <div class="h-9 px-3 bg-[#141926] border-b border-white/[0.05] flex items-center gap-3 text-xs text-white/55">
+            <span class="flex items-center gap-2 text-white/40">← &nbsp;→ &nbsp;↻</span>
+            <div class="flex-1 max-w-xl px-3 py-1 rounded-full bg-white/[0.05] border border-white/[0.07] font-tech text-white/75 truncate">
+              github.com/omar/aether-shell
+            </div>
+          </div>
+
+          <!-- Clean Page Content (97% viewport height!) -->
+          <div class="flex-1 p-6 grid grid-cols-12 gap-5 bg-[#0c0f16]">
+            <div class="col-span-8 space-y-3">
+              <div class="h-5 w-52 rounded-md bg-white/10"></div>
+              <div class="rounded-xl border border-white/[0.07] bg-white/[0.025] p-4 space-y-2.5 text-xs">
+                <div class="flex justify-between text-white/80 font-tech"><span>src/native/aether-bridge.cs</span><span class="text-white/35">2m ago</span></div>
+                <div class="flex justify-between text-white/70 font-tech"><span>src/renderer/dock/CosineDock.tsx</span><span class="text-white/35">5m ago</span></div>
+                <div class="flex justify-between text-white/70 font-tech"><span>src/renderer/switcher/AltTabCarousel.tsx</span><span class="text-white/35">12m ago</span></div>
+                <div class="flex justify-between text-white/70 font-tech"><span>src/renderer/start/GlassStartMenu.tsx</span><span class="text-white/35">18m ago</span></div>
+              </div>
+              <div class="text-xs text-white/40 pt-1">
+                Notice: No focus halo clutter on maximized windows, Top Bar never clips browser tabs, and the Dock auto-hides to the tiny glowing home-bar below (glide cursor down to summon it).
+              </div>
+            </div>
+            <div class="col-span-4 rounded-xl border border-white/[0.06] bg-white/[0.02] p-4 space-y-2.5 text-xs text-white/55">
+              <div class="text-white/85 font-medium">About</div>
+              <div>Native Glass Obsidian Windows 10 desktop shell upgrade.</div>
+              <div class="pt-2 flex flex-wrap gap-1.5 font-tech">
+                <span class="px-2 py-0.5 rounded-full bg-white/[0.07] text-white/75">Win32</span>
+                <span class="px-2 py-0.5 rounded-full bg-white/[0.07] text-white/75">WinRT</span>
+                <span class="px-2 py-0.5 rounded-full bg-white/[0.07] text-white/75">DWM Acrylic</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- AUTO-HIDDEN DOCK INDICATOR PILL (macOS / iPadOS style home hairline) -->
+        <div class="absolute bottom-1.5 left-1/2 -translate-x-1/2 z-30 flex flex-col items-center gap-1">
+          <div class="w-28 h-[3.5px] rounded-full bg-white/45 shadow-[0_0_12px_rgba(255,255,255,0.4)]"></div>
+        </div>
+      </div>
+
+      <p class="text-xs text-[var(--muted-foreground)]">
+        When you maximize a window, Windows' reserved work-area starts right below the <code class="font-tech">30px</code> Top Bar so tabs and close buttons are never covered. The Floating Dock smoothly tucks into a <code class="font-tech">3.5px</code> bottom hairline pill so you keep full screen height — glide your mouse to the bottom edge and the Dock glides straight back up.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 2. MINIMIZED WINDOW + GLASS DOCK HOVER PREVIEW POPOVER                -->
+    <!-- ===================================================================== -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-base font-semibold">2. Minimized Windows — Distinct Dock Indicators &amp; Live Hover Previews</h2>
+        <span class="font-tech text-xs text-[var(--muted-foreground)]">Glowing Pill = Visible · Hollow Ring = Minimized · Hover = Glass Preview</span>
+      </div>
+
+      <div class="screen">
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+          <path d="M-40,560 C320,440 620,340 960,380 C1250,415 1420,540 1660,460 L1660,940 L-40,940 Z" fill="rgba(16,24,42,0.72)"/>
+          <path d="M-40,680 C380,550 760,670 1160,520 C1380,440 1510,540 1660,510 L1660,940 L-40,940 Z" fill="rgba(9,13,24,0.88)"/>
+        </svg>
+
+        <div class="topbar">
+          <div class="flex items-center gap-3 text-white/75">
+            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+            <span class="text-white/90 font-medium">Desktop</span>
+          </div>
+          <span class="font-tech text-white/90">5:05 PM</span>
+        </div>
+
+        <!-- Subtle sculptural clock in background -->
+        <div class="absolute top-14 left-10 z-10">
+          <div class="font-display text-6xl font-extralight text-white/90 font-tech leading-none">17:05</div>
+          <div class="mt-2 text-xs tracking-[0.18em] uppercase text-white/45">Friday · Jan 1 &nbsp;·&nbsp; 22° Clear</div>
+        </div>
+
+        <!-- GLASS DOCK HOVER PREVIEW POPOVER (Hovering over minimized VS Code icon!) -->
+        <div class="absolute bottom-[74px] left-1/2 -translate-x-[58%] z-30 glass-strong rounded-[20px] p-3 w-[340px] space-y-2.5">
+          <div class="flex items-center justify-between px-1 text-xs">
+            <div class="flex items-center gap-2">
+              <span class="w-2 h-2 rounded-full border border-white/70"></span>
+              <span class="font-medium text-white">Visual Studio Code</span>
+              <span class="px-1.5 py-0.5 rounded-full bg-white/[0.08] text-white/55 font-tech">Minimized</span>
+            </div>
+            <span class="text-white/40">2 windows</span>
+          </div>
+          <div class="grid grid-cols-2 gap-2.5">
+            <!-- Window preview 1 -->
+            <div class="rounded-xl p-2 bg-white/[0.07] border border-sky-300/45 space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-white/90 truncate font-medium">aether-shell</span>
+                <span class="text-white/45">×</span>
+              </div>
+              <div class="aspect-[16/10] rounded-lg bg-[#0a0d15] border border-white/10 p-2 space-y-1">
+                <div class="h-1.5 w-14 bg-sky-400/50 rounded"></div>
+                <div class="h-1.5 w-20 bg-white/20 rounded"></div>
+                <div class="h-1.5 w-16 bg-indigo-300/35 rounded"></div>
+              </div>
+            </div>
+            <!-- Window preview 2 -->
+            <div class="rounded-xl p-2 bg-white/[0.035] border border-white/[0.08] space-y-1.5">
+              <div class="flex items-center justify-between text-xs">
+                <span class="text-white/75 truncate">notes-md</span>
+                <span class="text-white/35">×</span>
+              </div>
+              <div class="aspect-[16/10] rounded-lg bg-[#0a0d15] border border-white/[0.07] p-2 space-y-1">
+                <div class="h-1.5 w-16 bg-white/25 rounded"></div>
+                <div class="h-1.5 w-12 bg-white/15 rounded"></div>
+              </div>
+            </div>
+          </div>
+          <div class="text-xs text-white/45 px-1">Click card to restore smoothly · Click × to close</div>
+        </div>
+
+        <!-- Legend pill in top right -->
+        <div class="absolute top-14 right-10 z-20 glass rounded-2xl px-4 py-3 text-xs space-y-2">
+          <div class="text-white/50 uppercase tracking-wider font-medium">Dock Indicator States</div>
+          <div class="flex items-center gap-2.5 text-white/85"><span class="dot-active inline-block"></span> Active &amp; visible window</div>
+          <div class="flex items-center gap-2.5 text-white/85"><span class="dot-min inline-block"></span> Minimized (hover for live preview)</div>
+          <div class="flex items-center gap-2.5 text-white/55"><span class="w-2.5 h-1 inline-block"></span> Pinned (not running)</div>
+        </div>
+
+        <!-- Floating Dock with Active + Minimized + Pinned indicators (pure SVG icons!) -->
+        <div class="dock">
+          <!-- Start -->
+          <div class="dock-slot">
+            <div class="dock-icon" style="background:linear-gradient(150deg,#252d40,#10141f)">
+              <svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+            </div>
+            <span class="dot-off"></span>
+          </div>
+          <!-- Browser (Visible) -->
+          <div class="dock-slot">
+            <div class="dock-icon" style="background:linear-gradient(150deg,#1e3454,#0c1627)">
+              <svg class="w-4 h-4 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M4 12h16M12 4a13 13 0 013.5 8 13 13 0 01-3.5 8 13 13 0 01-3.5-8A13 13 0 0112 4z"/></svg>
+            </div>
+            <span class="dot-active"></span>
+          </div>
+          <!-- VS Code (Minimized + Hovered & Magnified!) -->
+          <div class="dock-slot -translate-y-2">
+            <div class="dock-icon scale-115 ring-1 ring-sky-300/60" style="background:linear-gradient(150deg,#1a3b5c,#0b1729)">
+              <svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+            </div>
+            <span class="dot-min"></span>
+          </div>
+          <!-- Terminal (Minimized) -->
+          <div class="dock-slot">
+            <div class="dock-icon" style="background:linear-gradient(150deg,#1b1f29,#0a0c11)">
+              <svg class="w-4 h-4 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round"><polyline points="5 16 10 11 5 6"/><line x1="12" y1="17" x2="19" y2="17"/></svg>
+            </div>
+            <span class="dot-min"></span>
+          </div>
+          <!-- Files (Pinned, closed) -->
+          <div class="dock-slot">
+            <div class="dock-icon" style="background:linear-gradient(150deg,#292e3d,#12151e)">
+              <svg class="w-4 h-4 text-white/80" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg>
+            </div>
+            <span class="dot-off"></span>
+          </div>
+          <!-- Music (Active) -->
+          <div class="dock-slot">
+            <div class="dock-icon" style="background:linear-gradient(150deg,#16382b,#091711)">
+              <svg class="w-4 h-4 text-emerald-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg>
+            </div>
+            <span class="dot-active"></span>
+          </div>
+        </div>
+      </div>
+
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Minimizing an app keeps its icon cleanly tracked in the Dock with a subtle hollow ring indicator. Hovering any running or minimized app opens a frosted glass preview popover showing all of its windows so you can restore or close any of them in one click.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 3. SPLIT VIEW + FROSTED GLASS SNAP DROP ZONE                          -->
+    <!-- ===================================================================== -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-base font-semibold">3. Split View &amp; Live Glass Snap Zone (Dragging or <code class="font-tech text-sm">Win+Alt+Arrows</code>)</h2>
+        <span class="font-tech text-xs text-[var(--muted-foreground)]">50/50 · 65/35 · 10px Breathing Gaps · Luminous Active Halo</span>
+      </div>
+
+      <div class="screen">
+        <svg class="absolute inset-0 w-full h-full pointer-events-none" viewBox="0 0 1600 900" preserveAspectRatio="xMidYMid slice">
+          <path d="M-40,560 C320,440 620,340 960,380 C1250,415 1420,540 1660,460 L1660,940 L-40,940 Z" fill="rgba(16,24,42,0.72)"/>
+          <path d="M-40,680 C380,550 760,670 1160,520 C1380,440 1510,540 1660,510 L1660,940 L-40,940 Z" fill="rgba(9,13,24,0.88)"/>
+        </svg>
+
+        <div class="topbar">
+          <div class="flex items-center gap-3 text-white/75">
+            <svg class="w-3.5 h-3.5 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg>
+            <span class="text-white/95 font-medium">Split View · 50 / 50</span>
+          </div>
+          <div class="flex items-center gap-3 font-tech text-white/80">
+            <span class="px-2 py-0.5 rounded bg-white/[0.08] text-white/75">Win+Z Layouts</span>
+            <span>5:05 PM</span>
+          </div>
+        </div>
+
+        <!-- SPLIT VIEW STAGE (12px outer margin, 12px center gap, respects Top Bar & Dock!) -->
+        <div class="absolute top-11 bottom-[68px] inset-x-4 grid grid-cols-2 gap-3.5 z-10">
+          <!-- LEFT SNAPPED WINDOW (Active with Focus Halo) -->
+          <div class="rounded-2xl overflow-hidden bg-[#0c0f17] focus-halo flex flex-col">
+            <div class="h-8 px-3.5 bg-[#10141f] border-b border-white/[0.06] flex items-center justify-between text-xs">
+              <div class="flex items-center gap-2 text-white/90 font-medium">
+                <svg class="w-3.5 h-3.5 text-sky-400" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg>
+                <span>VS Code — Left Split</span>
+              </div>
+              <span class="font-tech text-white/40">50%</span>
+            </div>
+            <div class="flex-1 p-4 font-tech text-xs leading-6 text-white/75">
+              <div><span class="text-sky-300">const</span> layout = <span class="text-emerald-300">"split-50-50"</span>;</div>
+              <div><span class="text-sky-300">const</span> gap = <span class="text-amber-300">12</span>; <span class="text-white/35">// px breathing room</span></div>
+              <div><span class="text-sky-300">const</span> topInset = <span class="text-amber-300">40</span>;</div>
+              <div><span class="text-sky-300">const</span> bottomInset = <span class="text-amber-300">68</span>;</div>
+              <div class="mt-3 text-white/40">// Active side glows with crisp 1.5px halo</div>
+            </div>
+          </div>
+
+          <!-- RIGHT HALF: FROSTED GLASS SNAP DROP ZONE + SNAP ASSIST PICKER -->
+          <div class="rounded-2xl snap-zone flex flex-col items-center justify-center p-5 text-center space-y-3">
+            <div class="w-10 h-10 rounded-2xl bg-white/10 border border-white/15 flex items-center justify-center">
+              <svg class="w-5 h-5 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            </div>
+            <div>
+              <div class="font-display text-sm font-medium text-white">Snap Right Half (50%)</div>
+              <div class="text-xs text-white/55 mt-0.5">Release dragged window — or pick an open app to pair:</div>
+            </div>
+            <div class="flex items-center gap-2 pt-1 text-xs">
+              <span class="px-3 py-1.5 rounded-xl bg-white/[0.09] border border-white/15 text-white/90">Chrome</span>
+              <span class="px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-white/75">Terminal</span>
+              <span class="px-3 py-1.5 rounded-xl bg-white/[0.06] border border-white/10 text-white/75">Explorer</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Subtle Center Divider Hint -->
+        <div class="dock">
+          <div class="dock-slot"><div class="dock-icon" style="background:linear-gradient(150deg,#252d40,#10141f)"><svg class="w-4 h-4 text-white" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.4 9.6L22 12L14.4 14.4L12 22L9.6 14.4L2 12L9.6 9.6L12 2Z"/></svg></div><span class="dot-off"></span></div>
+          <div class="dock-slot"><div class="dock-icon" style="background:linear-gradient(150deg,#1a3b5c,#0b1729)"><svg class="w-4 h-4 text-sky-300" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div><span class="dot-active"></span></div>
+          <div class="dock-slot"><div class="dock-icon" style="background:linear-gradient(150deg,#1e3454,#0c1627)"><svg class="w-4 h-4 text-sky-200" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/></svg></div><span class="dot-active"></span></div>
+          <div class="dock-slot"><div class="dock-icon" style="background:linear-gradient(150deg,#1b1f29,#0a0c11)"><svg class="w-4 h-4 text-white/90" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><polyline points="5 16 10 11 5 6"/><line x1="12" y1="17" x2="19" y2="17"/></svg></div><span class="dot-min"></span></div>
+        </div>
+      </div>
+
+      <p class="text-xs text-[var(--muted-foreground)]">
+        Snapping two windows into Split View keeps crisp <code class="font-tech">12px</code> margins around the Top Bar, Floating Dock, and center split — plus a frosted Snap Assist picker to immediately pair your second window, and a <code class="font-tech">Win+Z</code> Snap Layouts switcher for 50/50, 65/35, Quadrants, or Centered Focus.
+      </p>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 4. SNAP LAYOUTS PICKER (Win+Z) + CENTERED FOCUS STAGE                 -->
+    <!-- ===================================================================== -->
+    <section class="space-y-3">
+      <div class="flex flex-wrap items-baseline justify-between gap-2">
+        <h2 class="font-display text-base font-semibold">4. Snap Layouts (<code class="font-tech text-sm">Win+Z</code>) &amp; Centered Focus Stage</h2>
+        <span class="font-tech text-xs text-[var(--muted-foreground)]">Brings macOS/Win11-Style Clean Tiling to Windows 10</span>
+      </div>
+
+      <div class="grid grid-cols-2 sm:grid-cols-5 gap-3 text-xs">
+        <div class="p-3.5 rounded-2xl bg-[#0a0d15] border border-sky-400/45 text-white space-y-2.5">
+          <div class="aspect-[16/10] grid grid-cols-2 gap-1.5">
+            <div class="rounded-md bg-sky-400/25 border border-sky-300/50"></div>
+            <div class="rounded-md bg-white/10 border border-white/15"></div>
+          </div>
+          <div class="font-medium text-center">50 / 50 Split</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-[#0a0d15] border border-white/10 text-white/85 space-y-2.5">
+          <div class="aspect-[16/10] grid grid-cols-12 gap-1.5">
+            <div class="col-span-8 rounded-md bg-white/15 border border-white/20"></div>
+            <div class="col-span-4 rounded-md bg-white/10 border border-white/15"></div>
+          </div>
+          <div class="font-medium text-center">65 / 35 Focus</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-[#0a0d15] border border-white/10 text-white/85 space-y-2.5">
+          <div class="aspect-[16/10] grid grid-cols-2 grid-rows-2 gap-1.5">
+            <div class="rounded-md bg-white/15 border border-white/15"></div>
+            <div class="rounded-md bg-white/10 border border-white/15"></div>
+            <div class="rounded-md bg-white/10 border border-white/15"></div>
+            <div class="rounded-md bg-white/10 border border-white/15"></div>
+          </div>
+          <div class="font-medium text-center">Quadrants</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-[#0a0d15] border border-white/10 text-white/85 space-y-2.5">
+          <div class="aspect-[16/10] flex items-center justify-center p-1.5">
+            <div class="w-4/5 h-full rounded-md bg-white/15 border border-white/25"></div>
+          </div>
+          <div class="font-medium text-center">Centered Stage</div>
+        </div>
+        <div class="p-3.5 rounded-2xl bg-[#0a0d15] border border-white/10 text-white/85 space-y-2.5">
+          <div class="aspect-[16/10] p-0.5">
+            <div class="w-full h-full rounded-md bg-white/15 border border-white/20"></div>
+          </div>
+          <div class="font-medium text-center">Maximized</div>
+        </div>
+      </div>
+    </section>
+
+    <!-- ===================================================================== -->
+    <!-- 5. REFINED TYPOGRAPHY & PURE VECTOR ICONOGRAPHY SPEC                  -->
+    <!-- ===================================================================== -->
+    <section class="rounded-2xl p-6 bg-[#080b12] border border-white/10 text-white space-y-4">
+      <div class="flex flex-wrap items-center justify-between gap-2">
+        <h2 class="font-display text-base font-semibold">5. Bundled Typography &amp; Icon System (In the Real Windows App)</h2>
+        <span class="font-tech text-xs text-sky-300">Zero Stock Emojis · Self-Hosted WOFF2</span>
+      </div>
+      <div class="grid grid-cols-1 md:grid-cols-3 gap-4 text-xs">
+        <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-1.5">
+          <div class="text-white/45 uppercase tracking-wider">Display &amp; UI</div>
+          <div class="font-display text-2xl font-light tracking-tight text-white">Geist / Jakarta</div>
+          <div class="text-white/55">Tight optical tracking (<code class="font-tech">-0.03em</code>), ultra-clean 200–600 weights for clocks, Start Menu, Spotlight, and window titles.</div>
+        </div>
+        <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-1.5">
+          <div class="text-white/45 uppercase tracking-wider">Data &amp; Shortcuts</div>
+          <div class="font-tech text-2xl font-normal text-sky-200">17:05 · 18%</div>
+          <div class="text-white/55"><strong class="text-white/85">JetBrains Mono</strong> with strict <code class="font-tech">tabular-nums</code> so CPU, RAM, timers, and clocks never jitter horizontally.</div>
+        </div>
+        <div class="p-4 rounded-xl bg-white/[0.03] border border-white/[0.07] space-y-1.5">
+          <div class="text-white/45 uppercase tracking-wider">Icons</div>
+          <div class="flex items-center gap-2.5 py-1 text-white/90">
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.35-4.35"/></svg>
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><rect x="3" y="4" width="18" height="16" rx="3"/><line x1="12" y1="4" x2="12" y2="20"/></svg>
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M11 5L6 9H2v6h4l5 4V5z"/><path d="M15.5 8.5a5 5 0 010 7"/></svg>
+            <svg class="w-5 h-5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><path d="M18.36 6.64a9 9 0 11-12.73 0"/><line x1="12" y1="2" x2="12" y2="12"/></svg>
+          </div>
+          <div class="text-white/55">1.6px geometric Lucide vectors for UI chrome + real extracted <code class="font-tech">.exe</code> icons for your Windows apps.</div>
+        </div>
+      </div>
+    </section>
+
+  </div>
+</body>
+</html>

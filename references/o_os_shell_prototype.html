@@ -1,0 +1,1016 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>VEIL // SEQUOIA OS — The Native Hybrid Desktop</title>
+  <script src="https://www.gstatic.com/antigravity/web/dev/tailwindcss.min.js"></script>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-font-smoothing: antialiased; -moz-osx-font-smoothing: grayscale; }
+    html, body {
+      margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden;
+      background: #05070B;
+      color: #F4F5F8;
+      font-family: -apple-system, BlinkMacSystemFont, "SF Pro Text", "SF Pro Display", "Inter", "Segoe UI Variable", system-ui, sans-serif;
+      letter-spacing: -0.012em;
+    }
+    .num { font-variant-numeric: tabular-nums; }
+    .mono { font-family: "JetBrains Mono", "Cascadia Code", ui-monospace, monospace; font-variant-numeric: tabular-nums; }
+
+    /* Deep Sequoia Nocturnal Twilight Wallpaper (pure atmospheric depth, zero cheap neon) */
+    .os-canvas {
+      position: relative; width: 100vw; height: 100vh; overflow: hidden;
+      background:
+        radial-gradient(ellipse 92% 62% at 58% 16%, rgba(52, 82, 122, 0.36), transparent 64%),
+        radial-gradient(ellipse 72% 54% at 22% 76%, rgba(30, 56, 78, 0.38), transparent 62%),
+        radial-gradient(ellipse 52% 44% at 86% 84%, rgba(68, 52, 88, 0.24), transparent 60%),
+        linear-gradient(180deg, #0D1422 0%, #090E17 50%, #05070B 100%);
+    }
+    .grain {
+      position: absolute; inset: 0; pointer-events: none; opacity: 0.028;
+      background-image: radial-gradient(rgba(255,255,255,0.85) 0.5px, transparent 0.5px);
+      background-size: 3px 3px;
+    }
+
+    /* Native 28px Translucent macOS Sequoia Menu Bar */
+    .menubar {
+      position: fixed; top: 0; left: 0; right: 0; height: 28px; z-index: 48;
+      background: rgba(11, 14, 21, 0.50);
+      backdrop-filter: blur(34px) saturate(175%);
+      -webkit-backdrop-filter: blur(34px) saturate(175%);
+      border-bottom: 1px solid rgba(255, 255, 255, 0.065);
+      padding: 0 14px;
+      display: flex; align-items: center; justify-content: space-between;
+      font-size: 12px;
+    }
+
+    /* Smoked Obsidian Glass */
+    .glass {
+      background: rgba(17, 20, 28, var(--glass-alpha, 0.60));
+      backdrop-filter: blur(var(--glass-blur, 40px)) saturate(170%);
+      -webkit-backdrop-filter: blur(var(--glass-blur, 40px)) saturate(170%);
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      box-shadow: 0 28px 74px rgba(0, 0, 0, 0.56), inset 0 1px 0 rgba(255, 255, 255, 0.16);
+    }
+
+    /* Fused Living Dynamic Island + Magnetic Drop Pocket */
+    .island {
+      background: rgba(5, 6, 9, 0.94);
+      backdrop-filter: blur(38px);
+      border: 1px solid rgba(255, 255, 255, 0.095);
+      border-top: none;
+      box-shadow:
+        0 14px 40px rgba(0, 0, 0, 0.65),
+        0 0 34px var(--island-aura, rgba(255, 255, 255, 0.06));
+      transition:
+        width 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+        height 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+        border-radius 0.48s cubic-bezier(0.22, 1, 0.36, 1),
+        padding 0.38s cubic-bezier(0.22, 1, 0.36, 1),
+        border-color 0.25s ease,
+        box-shadow 0.5s ease;
+      overflow: hidden;
+    }
+    .island.drop-magnet {
+      border-color: rgba(255, 255, 255, 0.42);
+      box-shadow: 0 18px 54px rgba(0, 0, 0, 0.72), 0 0 42px rgba(255, 255, 255, 0.18);
+    }
+
+    .fluid {
+      transition:
+        opacity 0.46s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.54s cubic-bezier(0.16, 1, 0.3, 1),
+        filter 0.46s cubic-bezier(0.16, 1, 0.3, 1),
+        width 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+        padding 0.42s cubic-bezier(0.16, 1, 0.3, 1),
+        border-radius 0.42s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+
+    /* HALO Left-Edge Glass Utility Wing — Triggers STRICTLY on the centered 64px line (never blocks top-left close buttons!) */
+    #wingHandleZone {
+      position: fixed; left: 0; top: 50%; transform: translateY(-50%);
+      width: 16px; height: 74px; z-index: 47;
+      display: flex; align-items: center; justify-content: flex-start; padding-left: 5px;
+      cursor: pointer;
+    }
+    #wingEdge {
+      width: 3.5px; height: 58px; border-radius: 999px; background: rgba(255, 255, 255, 0.30);
+      transition: all 0.28s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #wingHandleZone:hover #wingEdge {
+      width: 4.5px; height: 68px; background: rgba(255, 255, 255, 0.72);
+      box-shadow: 0 0 14px rgba(255, 255, 255, 0.35);
+    }
+    #wingPanel {
+      position: fixed; top: 50%; left: 14px; transform: translateY(-50%);
+      width: 312px; z-index: 46; pointer-events: none;
+    }
+    #wingPanel.open { pointer-events: auto; }
+    #wingPanel .w-card {
+      opacity: 0; transform: translateX(-28px) scale(0.95); filter: blur(8px); pointer-events: none;
+      transition:
+        opacity 0.36s cubic-bezier(0.16, 1, 0.3, 1),
+        transform 0.46s cubic-bezier(0.16, 1, 0.3, 1),
+        filter 0.36s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #wingPanel.open .w-card { opacity: 1; transform: translateX(0) scale(1); filter: blur(0); pointer-events: auto; }
+    #wingPanel.open .w-card:nth-child(1) { transition-delay: 0.01s; }
+    #wingPanel.open .w-card:nth-child(2) { transition-delay: 0.04s; }
+    #wingPanel.open .w-card:nth-child(3) { transition-delay: 0.07s; }
+    #wingPanel.open .w-card:nth-child(4) { transition-delay: 0.10s; }
+    #wingPanel.open .w-card:nth-child(5) { transition-delay: 0.13s; }
+    #wingHandleZone.hidden-handle #wingEdge { opacity: 0; transform: translateX(-8px); }
+
+    /* Authentic macOS Desktop Icons & Stacks */
+    .mac-desk-item {
+      display: flex; flex-direction: column; align-items: center; gap: 5px;
+      width: 84px; padding: 6px; border-radius: 12px; cursor: pointer;
+      transition: background 0.18s ease, transform 0.2s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .mac-desk-item:hover { background: rgba(255, 255, 255, 0.08); }
+    .mac-desk-item:active { transform: scale(0.96); }
+    .mac-lbl {
+      font-size: 12px; font-weight: 500; color: rgba(255, 255, 255, 0.92);
+      text-shadow: 0 1px 4px rgba(0, 0, 0, 0.78); text-align: center; line-height: 1.2;
+    }
+
+    /* Optical Depth Focus (zero neon rings) */
+    .win-front { box-shadow: 0 36px 96px rgba(0, 0, 0, 0.74), 0 0 0 1px rgba(255, 255, 255, 0.10); filter: brightness(1); }
+    .win-back  { box-shadow: 0 14px 36px rgba(0, 0, 0, 0.44), 0 0 0 1px rgba(255, 255, 255, 0.045); filter: brightness(0.78) saturate(0.88); }
+
+    /* Living Center Split Seam Pill (blooms gently on hover!) */
+    #splitSeam .seam-pill {
+      opacity: 0; transform: scale(0.86); pointer-events: none;
+      transition: all 0.24s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    #splitSeam:hover .seam-pill {
+      opacity: 1; transform: scale(1); pointer-events: auto;
+    }
+
+    /* Cosine-Wave Disappearing Dock + Minimized Thumbnail Tray */
+    #dockWrap {
+      position: fixed; bottom: 0; left: 0; right: 0; height: 88px;
+      display: flex; align-items: flex-end; justify-content: center; padding-bottom: 12px;
+      z-index: 44; pointer-events: none;
+    }
+    #dockWrap.tucked { pointer-events: auto; height: 20px; padding-bottom: 5px; }
+    #dockWrap.tucked #osDock { opacity: 0; transform: translateY(64px) scale(0.92); pointer-events: none; filter: blur(6px); }
+    #dockWrap.tucked #dockThread { opacity: 1; }
+    #dockWrap.tucked:hover { height: 92px; padding-bottom: 12px; }
+    #dockWrap.tucked:hover #osDock { opacity: 1; transform: translateY(0) scale(1); pointer-events: auto; filter: blur(0); }
+    #dockWrap.tucked:hover #dockThread { opacity: 0; }
+    #dockThread {
+      position: absolute; bottom: 6px; left: 50%; margin-left: -46px;
+      width: 92px; height: 3px; border-radius: 999px; background: rgba(255, 255, 255, 0.34);
+      opacity: 0; transition: opacity 0.3s ease;
+    }
+    .d-slot { position: relative; display: flex; flex-direction: column; align-items: center; justify-content: flex-end; height: 48px; }
+    .d-slot .d-pop {
+      opacity: 0; pointer-events: none; transform: translate(-50%, 8px) scale(0.96);
+      transition: all 0.22s cubic-bezier(0.16, 1, 0.3, 1);
+    }
+    .d-slot:hover .d-pop { opacity: 1; pointer-events: auto; transform: translate(-50%, 0) scale(1); }
+
+    /* Monochrome native sliders */
+    input[type="range"] { -webkit-appearance: none; appearance: none; height: 3.5px; border-radius: 999px; background: rgba(255,255,255,0.16); outline: none; }
+    input[type="range"]::-webkit-slider-thumb { -webkit-appearance: none; width: 11px; height: 11px; border-radius: 999px; background: #fff; box-shadow: 0 2px 6px rgba(0,0,0,0.4); cursor: pointer; }
+  </style>
+</head>
+<body>
+  <div id="osRoot" class="os-canvas">
+    <!-- Layered Sequoia Nocturnal Twilight Wallpaper -->
+    <svg class="pointer-events-none absolute inset-0 w-full h-full" viewBox="0 0 1920 1080" preserveAspectRatio="xMidYMid slice">
+      <defs>
+        <linearGradient id="sqBg1" x1="0%" y1="0%" x2="100%" y2="100%">
+          <stop offset="0%" stop-color="#284266" stop-opacity="0.50"/>
+          <stop offset="50%" stop-color="#111C2D" stop-opacity="0.88"/>
+          <stop offset="100%" stop-color="#06090F" stop-opacity="1"/>
+        </linearGradient>
+        <linearGradient id="sqBg2" x1="82%" y1="0%" x2="18%" y2="100%">
+          <stop offset="0%" stop-color="#3B3154" stop-opacity="0.34"/>
+          <stop offset="52%" stop-color="#0E1420" stop-opacity="0.93"/>
+          <stop offset="100%" stop-color="#05070B" stop-opacity="1"/>
+        </linearGradient>
+        <linearGradient id="sqRim" x1="0%" y1="0%" x2="100%" y2="0%">
+          <stop offset="0%" stop-color="rgba(255,255,255,0)"/>
+          <stop offset="50%" stop-color="rgba(255,255,255,0.13)"/>
+          <stop offset="100%" stop-color="rgba(255,255,255,0)"/>
+        </linearGradient>
+      </defs>
+      <path d="M-100,560 C280,410 660,340 1040,450 C1420,560 1680,410 2020,360 L2020,1150 L-100,1150 Z" fill="url(#sqBg1)"/>
+      <path d="M-100,760 C380,580 820,700 1280,560 C1600,460 1820,580 2020,530 L2020,1150 L-100,1150 Z" fill="url(#sqBg2)"/>
+      <path d="M-100,760 C380,580 820,700 1280,560 C1600,460 1820,580 2020,530" fill="none" stroke="url(#sqRim)" stroke-width="1"/>
+    </svg>
+    <div class="grain"></div>
+
+    <!-- ==================== 28px SEQUOIA MENU BAR + INTEGRATED HYPRLAND WORKSPACES ==================== -->
+    <header class="menubar">
+      <!-- Left: Brand + Active Context + Native Virtual Workspaces (Alt+1/2/3!) -->
+      <div class="flex items-center gap-3 text-white/85 min-w-0">
+        <button id="btnLaunch" class="hover:text-white flex items-center" title="Launchpad / Start">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M12 2L14.5 9.5L22 12L14.5 14.5L12 22L9.5 14.5L2 12L9.5 9.5L12 2Z"/></svg>
+        </button>
+        <span id="mbApp" class="font-semibold text-white truncate">Desktop</span>
+        <span class="w-px h-3 bg-white/12 hidden sm:inline-block"></span>
+
+        <!-- Native Linux/Hyprland-style Virtual Workspaces woven directly into the macOS Menu Bar -->
+        <div class="hidden sm:flex items-center gap-0.5 bg-white/[0.05] rounded-full p-0.5 text-xs">
+          <button class="ws-pill px-2 py-0 rounded-full bg-white/15 text-white font-medium transition" data-ws="work">1 · Work</button>
+          <button class="ws-pill px-2 py-0 rounded-full text-white/50 hover:text-white transition" data-ws="study">2 · Study</button>
+          <button class="ws-pill px-2 py-0 rounded-full text-white/50 hover:text-white transition" data-ws="media">3 · Chill</button>
+        </div>
+      </div>
+
+      <!-- Right: Native State Pills + Search + Alt+Tab + Control Center (Per-App Audio!) + Clock -->
+      <div class="flex items-center gap-2.5 text-white/85">
+        <!-- View State Switcher cleanly nested in Menu Bar -->
+        <div class="flex items-center gap-0.5 bg-white/[0.05] rounded-full p-0.5 text-xs">
+          <button class="m-pill px-2 py-0 rounded-full transition" data-m="desktop">Desktop</button>
+          <button class="m-pill px-2 py-0 rounded-full transition" data-m="split">Split</button>
+          <button class="m-pill px-2 py-0 rounded-full transition" data-m="max">Max</button>
+          <button class="m-pill px-2 py-0 rounded-full transition" data-m="min">Min</button>
+        </div>
+
+        <button id="btnSpot" class="hover:text-white text-white/75 p-1" title="Spotlight (Alt+Space)">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+        </button>
+
+        <button id="btnSwitch" class="hover:text-white text-white/75 p-1 hidden sm:inline-flex" title="Visual Window Switcher (Alt+Tab)">
+          <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><rect x="3" y="5" width="11" height="14" rx="2"/><path d="M18 7h1.5A1.5 1.5 0 0121 8.5v7a1.5 1.5 0 01-1.5 1.5H18"/></svg>
+        </button>
+
+        <!-- macOS Control Center (with Windows/Linux Per-App Volume Mixer inside!) -->
+        <button id="btnCC" class="hover:text-white text-white/85 p-1" title="Control Center &amp; Per-App Audio">
+          <svg class="w-4 h-4" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7">
+            <rect x="3" y="5" width="18" height="5" rx="2.5"/><circle cx="15.5" cy="7.5" r="1.5" fill="currentColor"/>
+            <rect x="3" y="14" width="18" height="5" rx="2.5"/><circle cx="8.5" cy="16.5" r="1.5" fill="currentColor"/>
+          </svg>
+        </button>
+
+        <span class="hidden md:inline text-white/65">Fri Jan 1</span>
+        <span id="mbTime" class="num font-medium text-white">5:43 PM</span>
+      </div>
+    </header>
+
+    <!-- ==================== SIGNATURE INVENTION #1: FUSED LIVING ISLAND + MAGNETIC DROP POCKET ==================== -->
+    <div class="fixed top-0 left-1/2 -translate-x-1/2 z-50">
+      <div id="island" class="island cursor-pointer flex flex-col justify-between"
+           style="width: 242px; height: 28px; border-radius: 0 0 16px 16px; padding: 3px 12px;">
+        <!-- Compact Single Row -->
+        <div class="flex items-center justify-between gap-2.5 h-[22px] shrink-0">
+          <div class="flex items-center gap-2 min-w-0">
+            <span id="islThumb" class="w-3.5 h-3.5 rounded-[4px] shrink-0" style="background:linear-gradient(135deg,#0ea5e9,#312e81)"></span>
+            <span id="islMini" class="text-xs font-medium text-white/92 truncate">Midnight City</span>
+          </div>
+          <div class="flex items-center gap-2 shrink-0">
+            <span id="timerPill" class="hidden px-1.5 py-0 rounded-full bg-amber-400/20 text-amber-200 text-xs mono">25:00</span>
+            <span id="pocketBadge" class="hidden px-1.5 py-0 rounded-full bg-white/15 text-white text-xs num">0</span>
+            <canvas id="islWave" width="28" height="12"></canvas>
+          </div>
+        </div>
+
+        <!-- Expanded Portal Body: Media · Magnetic Drop Pocket · Instant Tile -->
+        <div id="islBody" class="opacity-0 pointer-events-none transition-opacity duration-300 pt-3 pb-1.5 flex-1 flex flex-col justify-between">
+          <!-- Portal Tab Switcher -->
+          <div class="flex items-center justify-between text-xs">
+            <div class="flex items-center gap-1">
+              <button class="i-tab px-2.5 py-0.5 rounded-full bg-white/14 text-white font-medium" data-t="media">Media</button>
+              <button class="i-tab px-2.5 py-0.5 rounded-full text-white/50 hover:text-white/85" data-t="pocket">Pocket <span id="pCount" class="num text-white/60">(2)</span></button>
+              <button class="i-tab px-2.5 py-0.5 rounded-full text-white/50 hover:text-white/85" data-t="tile">Tile</button>
+            </div>
+            <span class="text-white/40 text-xs">Drop files here</span>
+          </div>
+
+          <!-- Tab A: Media -->
+          <div id="it-media" class="i-pane flex items-center justify-between gap-3 py-1">
+            <div class="flex items-center gap-3 min-w-0">
+              <div id="islArt" class="w-11 h-11 rounded-xl shrink-0 shadow-lg" style="background:linear-gradient(135deg,#0ea5e9,#312e81)"></div>
+              <div class="min-w-0">
+                <div id="islTrack" class="text-xs font-medium text-white truncate">Midnight City</div>
+                <div id="islArtist" class="text-xs text-white/45 truncate">M83 · YouTube Music</div>
+              </div>
+            </div>
+            <div class="flex items-center gap-1.5 shrink-0">
+              <button id="iPrev" class="i-act w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-white/75">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 6h2v12H6zm3.5 6l8.5 6V6z"/></svg>
+              </button>
+              <button id="iPlay" class="i-act w-8 h-8 rounded-full bg-white text-black flex items-center justify-center">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>
+              </button>
+              <button id="iNext" class="i-act w-7 h-7 rounded-full hover:bg-white/10 flex items-center justify-center text-white/75">
+                <svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M16 6h2v12h-2zM6 18l8.5-6L6 6z"/></svg>
+              </button>
+            </div>
+          </div>
+
+          <!-- Tab B: Magnetic Drop Pocket & Clipboard Shelf (Carry files/links across workspaces!) -->
+          <div id="it-pocket" class="i-pane hidden py-1 space-y-1.5 text-xs">
+            <div id="pocketList" class="space-y-1 max-h-[82px] overflow-y-auto"></div>
+            <div class="text-white/35 text-center pt-0.5">Drag any file from Projects stack directly up here to stash across workspaces</div>
+          </div>
+
+          <!-- Tab C: Instant Hyprland/macOS Tiling -->
+          <div id="it-tile" class="i-pane hidden py-2 flex items-center justify-between gap-1.5 text-xs">
+            <button class="i-act i-lay flex-1 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16]" data-l="50">50 / 50</button>
+            <button class="i-act i-lay flex-1 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16]" data-l="68">68 / 32</button>
+            <button class="i-act i-lay flex-1 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16]" data-l="swap">Swap ⇄</button>
+            <button class="i-act i-lay flex-1 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16]" data-l="max">Max</button>
+            <button class="i-act i-lay flex-1 py-2 rounded-xl bg-white/[0.08] hover:bg-white/[0.16]" data-l="min">Min</button>
+          </div>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== SEQUOIA CONTROL CENTER WITH PER-APP AUDIO MIXER ==================== -->
+    <aside id="ccPanel" class="fluid fixed top-9 right-3.5 z-50 w-[296px] glass rounded-[22px] p-4 space-y-3 opacity-0 pointer-events-none scale-95">
+      <div class="grid grid-cols-2 gap-2 text-xs">
+        <div class="p-2.5 rounded-2xl bg-white/[0.07]">
+          <div class="font-medium text-white">Wi-Fi</div>
+          <div class="text-white/45 mt-0.5">Home 5G</div>
+        </div>
+        <button id="ccRain" class="p-2.5 rounded-2xl bg-white/[0.07] hover:bg-white/[0.12] text-left transition">
+          <div class="font-medium text-white">Ambient Rain</div>
+          <div id="ccRainSt" class="text-white/45 mt-0.5">Off</div>
+        </button>
+      </div>
+
+      <!-- Native Per-App Audio Mixer (What macOS users pay $40 for!) -->
+      <div class="p-3 rounded-2xl bg-white/[0.05] space-y-2.5 text-xs">
+        <div class="flex justify-between text-white/55 font-medium"><span>Per-App Volume</span><span>Master 68%</span></div>
+        <div class="flex items-center gap-2.5"><span class="text-white/75 w-14 truncate">Chrome</span><input type="range" min="0" max="100" value="72" class="flex-1"/></div>
+        <div class="flex items-center gap-2.5"><span class="text-white/75 w-14 truncate">Spotify</span><input type="range" min="0" max="100" value="48" class="flex-1"/></div>
+        <div class="flex items-center gap-2.5"><span class="text-white/75 w-14 truncate">Discord</span><input type="range" min="0" max="100" value="85" class="flex-1"/></div>
+      </div>
+
+      <!-- Live Glass Density & Wing Pin -->
+      <div class="p-3 rounded-2xl bg-white/[0.05] space-y-2 text-xs">
+        <div class="flex items-center justify-between gap-3">
+          <span class="text-white/60">Glass Frost</span>
+          <input id="ccBlur" type="range" min="16" max="54" value="40" class="w-32"/>
+        </div>
+        <div class="flex items-center justify-between pt-1">
+          <span class="text-white/65">Left Widget Wing</span>
+          <button id="ccPin" class="px-2.5 py-0.5 rounded-full bg-white/12 hover:bg-white/20 text-white">Pin</button>
+        </div>
+      </div>
+    </aside>
+
+    <!-- ==================== HIGH-UTILITY LEFT GLASS WING (STRICTLY TRIGGERED BY CENTERED LINE!) ==================== -->
+    <div id="wingHandleZone" title="Hover this line to open Utility Wing (top/bottom edges stay completely unobstructed)">
+      <div id="wingEdge"></div>
+    </div>
+
+    <aside id="wingPanel" class="space-y-2.5">
+      <!-- 1. Ultra-Compact Glance Strip (Weather + Live Telemetry + Pin — takes 1 line instead of 2 giant boxes!) -->
+      <div class="w-card glass rounded-2xl px-3.5 py-2.5 flex items-center justify-between text-xs">
+        <div class="flex items-center gap-2.5 text-white/80 num">
+          <span class="font-medium text-white">22° Cairo</span>
+          <span class="text-white/20">·</span>
+          <span class="text-white/55">CPU <strong class="text-white/90 font-normal">16%</strong></span>
+          <span class="text-white/55">RAM <strong class="text-white/90 font-normal">42%</strong></span>
+        </div>
+        <button id="wingPinBtn" class="px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/20 text-white/75 transition">Pin</button>
+      </div>
+
+      <!-- 2. Live Clipboard History (1-Click Copy + Pin — used 20x/day!) -->
+      <div class="w-card glass rounded-[20px] p-3.5 space-y-2 text-xs">
+        <div class="flex items-center justify-between text-white/45">
+          <span class="font-medium text-white/75">Clipboard History</span>
+          <span id="clipToast" class="text-emerald-300 opacity-0 transition-opacity">Copied</span>
+        </div>
+        <div id="clipList" class="space-y-1"></div>
+      </div>
+
+      <!-- 3. Auto-Watched Recent Downloads & Screenshots (Zero File Explorer hunting — drag straight into any app or Island!) -->
+      <div class="w-card glass rounded-[20px] p-3.5 space-y-2 text-xs">
+        <div class="flex items-center justify-between text-white/45">
+          <span class="font-medium text-white/75">Recent Downloads &amp; Shots</span>
+          <span>Auto-watched</span>
+        </div>
+        <div class="grid grid-cols-2 gap-1.5">
+          <div draggable="true" data-file="Screenshot_1748.png" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] cursor-grab transition flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-gradient-to-br from-slate-600 to-slate-900 border border-white/15 shrink-0"></div>
+            <div class="min-w-0"><div class="text-white/90 truncate">Shot_1748</div><div class="mono text-white/40">2m ago</div></div>
+          </div>
+          <div draggable="true" data-file="HW4_Solutions.pdf" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] cursor-grab transition flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-rose-500/20 border border-rose-300/25 flex items-center justify-center mono text-rose-200 shrink-0">PDF</div>
+            <div class="min-w-0"><div class="text-white/90 truncate">HW4_Sol.pdf</div><div class="mono text-white/40">14m ago</div></div>
+          </div>
+          <div draggable="true" data-file="dataset_clean.csv" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] cursor-grab transition flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-emerald-500/20 border border-emerald-300/25 flex items-center justify-center mono text-emerald-200 shrink-0">CSV</div>
+            <div class="min-w-0"><div class="text-white/90 truncate">dataset.csv</div><div class="mono text-white/40">1h ago</div></div>
+          </div>
+          <div draggable="true" data-file="clip_lecture.mp4" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.11] cursor-grab transition flex items-center gap-2">
+            <div class="w-7 h-7 rounded-lg bg-sky-500/20 border border-sky-300/25 flex items-center justify-center mono text-sky-200 shrink-0">MP4</div>
+            <div class="min-w-0"><div class="text-white/90 truncate">lecture.mp4</div><div class="mono text-white/40">3h ago</div></div>
+          </div>
+        </div>
+      </div>
+
+      <!-- 4. Native Instant Micro-Tools (Offline WinRT OCR · Color Eyedropper · Live Focus Timer · Ambient Rain) -->
+      <div class="w-card glass rounded-[20px] p-3 grid grid-cols-4 gap-1.5 text-center text-xs">
+        <button id="toolOcr" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.13] transition flex flex-col items-center gap-1" title="Offline Windows 10 WinRT Screen-to-Text OCR">
+          <svg class="w-4 h-4 text-white/85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M4 7V5a1 1 0 011-1h2M17 4h2a1 1 0 011 1v2M20 17v2a1 1 0 01-1 1h-2M7 20H5a1 1 0 01-1-1v-2"/><path d="M8 10h8M8 14h5"/></svg>
+          <span class="text-white/75">OCR</span>
+        </button>
+        <button id="toolColor" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.13] transition flex flex-col items-center gap-1" title="Screen Color Picker → Copy HEX">
+          <svg class="w-4 h-4 text-white/85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M12 2.7l5.7 5.7a8 8 0 11-11.4 0z"/></svg>
+          <span class="text-white/75">Color</span>
+        </button>
+        <button id="toolTimer" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.13] transition flex flex-col items-center gap-1" title="Start 25m Focus Timer inside Dynamic Island">
+          <svg class="w-4 h-4 text-white/85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="13" r="8"/><path d="M12 9v4l2.5 1.5M9 2h6"/></svg>
+          <span id="timerBtnLbl" class="text-white/75">25m</span>
+        </button>
+        <button id="toolRain" class="p-2 rounded-xl bg-white/[0.05] hover:bg-white/[0.13] transition flex flex-col items-center gap-1" title="Toggle Offline Ambient Rain">
+          <svg class="w-4 h-4 text-white/85" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M20 16.2A4.5 4.5 0 0017.5 8h-1.8A7 7 0 104 14.9"/><path d="M8 19v2M12 17v2M16 19v2"/></svg>
+          <span class="text-white/75">Rain</span>
+        </button>
+      </div>
+
+      <!-- 5. Persistent Frictionless Scratchpad -->
+      <div class="w-card glass rounded-[20px] p-3.5 space-y-1 text-xs">
+        <div class="flex justify-between text-white/45"><span>Scratchpad</span><span>Auto-saved</span></div>
+        <div contenteditable="true" class="text-white/80 outline-none select-text leading-relaxed">Hover strictly the centered left line — top-left close buttons never get blocked.</div>
+      </div>
+    </aside>
+
+    <!-- ==================== AUTHENTIC macOS SEQUOIA DESKTOP (RIGHT-ALIGNED DRAGGABLE STACKS!) ==================== -->
+    <main id="osDesk" class="fluid absolute inset-0 pt-12 pb-24 px-6 flex justify-end items-start">
+      <div class="flex flex-col items-end gap-2">
+        <!-- Drive -->
+        <div class="mac-desk-item">
+          <div class="w-12 h-11 rounded-xl bg-gradient-to-b from-[#d1d7e2] to-[#7c8594] border border-white/35 shadow-lg flex items-end justify-end p-1.5">
+            <span class="w-2 h-1 rounded-full bg-emerald-400"></span>
+          </div>
+          <span class="mac-lbl">Local C:</span>
+        </div>
+
+        <!-- Expandable Projects Stack (Files inside can be DRAGGED straight up into the Dynamic Island Pocket!!) -->
+        <div class="relative">
+          <div class="mac-desk-item" id="projStack">
+            <svg class="w-12 h-11 drop-shadow-lg" viewBox="0 0 64 52">
+              <path d="M4,12 C4,8.7 6.7,6 10,6 L23,6 L28,12 L54,12 C57.3,12 60,14.7 60,18 L60,44 C60,47.3 57.3,50 54,50 L10,50 C6.7,50 4,47.3 4,44 Z" fill="#4f9cf9"/>
+              <path d="M4,17 L60,17 L60,44 C60,47.3 57.3,50 54,50 L10,50 C6.7,50 4,47.3 4,44 Z" fill="#6cb2ff"/>
+            </svg>
+            <span class="mac-lbl">Projects</span>
+          </div>
+          <!-- Fan-out Stack Popover -->
+          <div id="projMenu" class="fluid absolute right-[92px] top-0 w-56 glass rounded-2xl p-2 space-y-1 text-xs opacity-0 pointer-events-none translate-x-2">
+            <div class="px-2 py-1 text-white/40 flex justify-between"><span>Drag item → Island</span><span>Stack</span></div>
+            <div draggable="true" data-file="Lecture_07.pdf" class="drag-item px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.11] cursor-grab flex justify-between items-center"><span class="text-white/90">Lecture_07.pdf</span><span class="mono text-white/40">4.2M</span></div>
+            <div draggable="true" data-file="Architecture.fig" class="drag-item px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.11] cursor-grab flex justify-between items-center"><span class="text-white/90">Architecture.fig</span><span class="mono text-white/40">12M</span></div>
+            <div draggable="true" data-file="Screenshot_01.png" class="drag-item px-2.5 py-2 rounded-xl bg-white/[0.04] hover:bg-white/[0.11] cursor-grab flex justify-between items-center"><span class="text-white/90">Screenshot_01.png</span><span class="mono text-white/40">1.8M</span></div>
+          </div>
+        </div>
+
+        <!-- Screenshots Stack -->
+        <div class="mac-desk-item" draggable="true" data-file="Desktop_Shot.png">
+          <div class="relative w-12 h-11 flex items-center justify-center">
+            <div class="absolute w-10 h-8 rounded-md bg-white/15 border border-white/20 -rotate-6 translate-y-0.5"></div>
+            <div class="relative w-10 h-8 rounded-md bg-gradient-to-br from-slate-600 to-slate-900 border border-white/30 shadow-lg rotate-2"></div>
+          </div>
+          <span class="mac-lbl">Screenshots</span>
+        </div>
+
+        <!-- Downloads -->
+        <div class="mac-desk-item">
+          <svg class="w-12 h-11 drop-shadow-lg" viewBox="0 0 64 52">
+            <path d="M4,12 C4,8.7 6.7,6 10,6 L23,6 L28,12 L54,12 C57.3,12 60,14.7 60,18 L60,44 C60,47.3 57.3,50 54,50 L10,50 C6.7,50 4,47.3 4,44 Z" fill="#4f9cf9"/>
+            <path d="M4,17 L60,17 L60,44 C60,47.3 57.3,50 54,50 L10,50 C6.7,50 4,47.3 4,44 Z" fill="#6cb2ff"/>
+            <path d="M32 25v12m0 0l-5-5m5 5l5-5" stroke="#1e3a5f" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round" fill="none"/>
+          </svg>
+          <span class="mac-lbl">Downloads</span>
+        </div>
+      </div>
+
+      <!-- Whisper first-visit tip at bottom-left (fades once user interacts) -->
+      <div id="tipPill" class="fixed bottom-24 left-6 glass rounded-full px-3.5 py-1.5 text-xs text-white/65 flex items-center gap-2.5 transition-opacity duration-500">
+        <span>Try: Hover the <strong class="text-white font-medium">centered left line</strong> (top-left stays free!) · Drag from <strong class="text-white font-medium">Recent Downloads</strong> → <strong class="text-white font-medium">Dynamic Island</strong> · Try <strong class="text-white font-medium">OCR / 25m Timer</strong></span>
+        <button id="closeTip" class="text-white/40 hover:text-white">✕</button>
+      </div>
+    </main>
+
+    <!-- ==================== SIGNATURE INVENTION #2: SPLIT STAGE WITH LIVING CENTER SEAM ==================== -->
+    <section id="osStage" class="fluid fixed inset-0 z-20 flex opacity-0 pointer-events-none" style="padding: 36px 12px 12px 12px; transform: scale(0.95) translateY(16px);">
+      <!-- Primary Window -->
+      <div id="wLeft" class="fluid h-full rounded-[14px] bg-[#10131A] overflow-hidden flex flex-col win-front" style="width: 50%;">
+        <div class="h-9 px-3.5 bg-[#161922] border-b border-white/[0.06] flex items-center justify-between text-xs shrink-0">
+          <div class="flex items-center gap-2">
+            <button id="btnCL" class="w-3 h-3 rounded-full bg-[#ff5f57] hover:opacity-85"></button>
+            <button id="btnML" class="w-3 h-3 rounded-full bg-[#febc2e] hover:opacity-85" title="Minimize into Dock Thumbnail Tray"></button>
+            <button id="btnXL" class="w-3 h-3 rounded-full bg-[#28c840] hover:opacity-85" title="Maximize"></button>
+            <span id="wLTitle" class="text-white/90 font-medium ml-2">Visual Studio Code</span>
+          </div>
+          <span id="wLSub" class="mono text-white/35">work · aether-shell</span>
+        </div>
+        <div id="wLBody" class="flex-1 p-6 text-xs leading-7 text-white/65 space-y-3 overflow-hidden"></div>
+      </div>
+
+      <!-- LIVING CENTER SPLIT SEAM (Hover center for Swap / Ratio pill — Drag anywhere to resize smoothly!) -->
+      <div id="splitSeam" class="relative w-3.5 h-full flex items-center justify-center cursor-col-resize group shrink-0">
+        <div class="w-[3px] h-12 rounded-full bg-white/14 group-hover:bg-white/50 group-hover:h-24 transition-all duration-300"></div>
+        <!-- Hover Living Action Capsule right on the divider -->
+        <div class="seam-pill absolute z-30 glass rounded-full p-1 flex flex-col items-center gap-1 text-xs shadow-2xl">
+          <button id="seamSwap" class="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center text-white/90" title="Swap Left &amp; Right">⇄</button>
+          <button id="seam50" class="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center text-white/75 mono" title="50/50">½</button>
+          <button id="seam68" class="w-7 h-7 rounded-full hover:bg-white/15 flex items-center justify-center text-white/75 mono" title="68/32 Focus">⅔</button>
+        </div>
+      </div>
+
+      <!-- Secondary Window -->
+      <div id="wRight" class="fluid h-full rounded-[14px] bg-[#10131A] overflow-hidden flex flex-col win-back flex-1">
+        <div class="h-9 px-3.5 bg-[#161922] border-b border-white/[0.06] flex items-center justify-between text-xs shrink-0">
+          <div class="flex items-center gap-2">
+            <span class="w-3 h-3 rounded-full bg-white/15"></span>
+            <button id="btnMR" class="w-3 h-3 rounded-full bg-white/15 hover:bg-[#febc2e]"></button>
+            <button id="btnXR" class="w-3 h-3 rounded-full bg-white/15 hover:bg-[#28c840]"></button>
+            <span id="wRTitle" class="text-white/75 font-medium ml-2">Browser · Reference</span>
+          </div>
+          <span id="ratioLbl" class="mono text-white/35">50 / 50</span>
+        </div>
+        <div id="wRBody" class="flex-1 p-6 text-xs leading-7 text-white/55 space-y-3 overflow-hidden"></div>
+      </div>
+    </section>
+
+    <!-- ==================== COSINE-WAVE DOCK + MINIMIZED WINDOW THUMBNAIL TRAY ==================== -->
+    <div id="dockWrap">
+      <div id="dockThread"></div>
+      <nav id="osDock" class="glass pointer-events-auto rounded-[22px] px-3 py-2 flex items-end gap-2 fluid"></nav>
+    </div>
+
+    <!-- ==================== UNIFIED SPOTLIGHT & CLIPBOARD POCKET (Alt+Space) ==================== -->
+    <div id="spotMod" class="fluid fixed inset-0 z-50 bg-black/35 backdrop-blur-sm flex items-start justify-center pt-[15vh] px-4 opacity-0 pointer-events-none">
+      <div class="glass w-[540px] max-w-full rounded-[22px] overflow-hidden">
+        <div class="px-4 py-3.5 border-b border-white/[0.08] flex items-center gap-3">
+          <svg class="w-4 h-4 text-white/50 shrink-0" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2"><circle cx="11" cy="11" r="7"/><path d="M21 21l-4.3-4.3"/></svg>
+          <input id="spotIn" type="text" placeholder="Search apps, open windows, calculate (24*60), or Pocket items..." class="w-full bg-transparent text-sm text-white placeholder-white/35 outline-none select-text"/>
+          <span class="mono text-xs text-white/40">ESC</span>
+        </div>
+        <div id="spotRows" class="p-2 space-y-0.5 text-xs"></div>
+      </div>
+    </div>
+
+    <!-- ==================== VISUAL WINDOW-LEVEL ALT+TAB CAROUSEL ==================== -->
+    <div id="altMod" class="fluid fixed inset-0 z-50 bg-black/45 backdrop-blur-md flex items-center justify-center p-6 opacity-0 pointer-events-none">
+      <div class="glass w-full max-w-2xl rounded-[26px] p-5 space-y-4">
+        <div class="flex justify-between text-xs text-white/45 px-1">
+          <span>Visual Window Switcher · All Workspaces</span>
+          <span class="mono">Alt+Tab · Click to Jump</span>
+        </div>
+        <div class="grid grid-cols-3 gap-3 text-xs">
+          <button class="at-go p-3 rounded-2xl bg-white/[0.11] border border-white/25 text-left space-y-2" data-ws="work" data-m="split">
+            <div class="flex justify-between"><span class="font-medium text-white">VS Code</span><span class="mono text-white/45">WS 1</span></div>
+            <div class="aspect-[16/10] rounded-xl bg-black/45 border border-white/10 p-2 space-y-1"><div class="h-1.5 w-14 bg-sky-400/50 rounded"></div><div class="h-1.5 w-20 bg-white/20 rounded"></div></div>
+          </button>
+          <button class="at-go p-3 rounded-2xl bg-white/[0.04] border border-white/[0.07] hover:bg-white/[0.09] text-left space-y-2" data-ws="study" data-m="split">
+            <div class="flex justify-between"><span class="text-white/85">PDF + Notes</span><span class="mono text-white/45">WS 2</span></div>
+            <div class="aspect-[16/10] rounded-xl bg-black/45 border border-white/[0.07] p-2 space-y-1"><div class="h-1.5 w-16 bg-white/25 rounded"></div><div class="h-1.5 w-12 bg-white/15 rounded"></div></div>
+          </button>
+          <button class="at-go p-3 rounded-2xl bg-white/[0.04] border border-white/[0.07] hover:bg-white/[0.09] text-left space-y-2" data-ws="media" data-m="max">
+            <div class="flex justify-between"><span class="text-white/60">YouTube · Min</span><span class="mono text-white/45">WS 3</span></div>
+            <div class="aspect-[16/10] rounded-xl bg-black/45 border border-white/[0.06]"></div>
+          </button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ==================== GLASS LAUNCHPAD (START) ==================== -->
+    <div id="lpMod" class="fluid fixed inset-0 z-50 bg-black/45 backdrop-blur-2xl flex flex-col items-center justify-center p-8 opacity-0 pointer-events-none scale-105">
+      <div class="w-full max-w-xl space-y-7">
+        <div class="text-center text-xs text-white/50 tracking-widest uppercase">Applications</div>
+        <div class="grid grid-cols-4 gap-5 text-center text-xs">
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#0284c7] to-[#0369a1] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="16 18 22 12 16 6"/><polyline points="8 6 2 12 8 18"/></svg></div><span class="text-white/90">VS Code</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#2563eb] to-[#1e3a8a] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.6"><circle cx="12" cy="12" r="8"/><path d="M4 12h16"/></svg></div><span class="text-white/90">Browser</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#27272a] to-[#09090b] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.8"><polyline points="5 16 10 11 5 6"/><line x1="12" y1="17" x2="19" y2="17"/></svg></div><span class="text-white/90">Terminal</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#3b82f6] to-[#1d4ed8] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z"/></svg></div><span class="text-white/90">Explorer</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#10b981] to-[#047857] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M9 18V5l11-2v13"/><circle cx="6.5" cy="18" r="2.5"/><circle cx="17.5" cy="16" r="2.5"/></svg></div><span class="text-white/90">Spotify</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#6366f1] to-[#3730a3] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><path d="M21 15a2 2 0 01-2 2H7l-4 4V5a2 2 0 012-2h14a2 2 0 012 2z"/></svg></div><span class="text-white/90">Discord</span></button>
+          <button class="lp-go flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-gradient-to-b from-[#52525b] to-[#27272a] border border-white/20 shadow-xl flex items-center justify-center"><svg class="w-7 h-7" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="1.7"><circle cx="12" cy="12" r="3"/><path d="M12 3v2M12 19v2M4.9 4.9l1.4 1.4M17.7 17.7l1.4 1.4M3 12h2M19 12h2"/></svg></div><span class="text-white/90">Settings</span></button>
+          <button id="lpClose" class="flex flex-col items-center gap-2 hover:scale-105 transition"><div class="w-14 h-14 rounded-2xl bg-white/[0.08] border border-white/15 flex items-center justify-center text-white/75">✕</div><span class="text-white/55">Close</span></button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <script>
+    // ==================== HARMONIC CANVAS AUDIO WAVE ====================
+    const wc = document.getElementById('islWave'), wctx = wc.getContext('2d');
+    let playing = true, ph = 0, amp = 1;
+    function loopWave() {
+      amp += ((playing ? 1 : 0.1) - amp) * 0.1; ph += 0.11;
+      wctx.clearRect(0,0,28,12); wctx.beginPath();
+      for (let x = 0; x <= 28; x++) {
+        const env = Math.sin((x/28)*Math.PI);
+        const y = 6 + Math.sin(x*0.42 + ph)*4.2*env*amp;
+        if (x===0) wctx.moveTo(x,y); else wctx.lineTo(x,y);
+      }
+      wctx.strokeStyle = 'rgba(255,255,255,0.88)'; wctx.lineWidth = 1.3; wctx.lineCap = 'round'; wctx.stroke();
+      requestAnimationFrame(loopWave);
+    }
+    requestAnimationFrame(loopWave);
+
+    // ==================== DYNAMIC ISLAND + MAGNETIC DROP POCKET ====================
+    const tracks = [
+      { title: 'Midnight City', artist: 'M83 · YouTube Music', grad: 'linear-gradient(135deg,#0ea5e9,#312e81)', aura: 'rgba(56,189,248,0.22)' },
+      { title: 'Cornfield Chase', artist: 'Hans Zimmer · Spotify', grad: 'linear-gradient(135deg,#d97706,#431407)', aura: 'rgba(245,158,11,0.22)' },
+      { title: 'Nuvole Bianche', artist: 'Ludovico Einaudi · Chrome', grad: 'linear-gradient(135deg,#10b981,#064e3b)', aura: 'rgba(16,185,129,0.20)' }
+    ];
+    let tIdx = 0, islOpen = false, islTab = 'media';
+    const pocket = [
+      { name: 'https://github.com/aether-os', kind: 'Link · Clipboard' },
+      { name: 'Notes_Summary.md', kind: 'File · Stashed' }
+    ];
+
+    const isl = document.getElementById('island'), islB = document.getElementById('islBody');
+    function syncTrack() {
+      const t = tracks[tIdx];
+      document.getElementById('islMini').textContent = t.title;
+      document.getElementById('islTrack').textContent = t.title;
+      document.getElementById('islArtist').textContent = t.artist;
+      document.getElementById('islThumb').style.background = t.grad;
+      document.getElementById('islArt').style.background = t.grad;
+      isl.style.setProperty('--island-aura', t.aura);
+    }
+    syncTrack();
+
+    function renderPocket() {
+      document.getElementById('pCount').textContent = `(${pocket.length})`;
+      const badge = document.getElementById('pocketBadge');
+      badge.textContent = pocket.length;
+      badge.classList.toggle('hidden', pocket.length === 0);
+      document.getElementById('pocketList').innerHTML = pocket.map((p, i) => `
+        <div class="flex items-center justify-between px-2.5 py-1.5 rounded-xl bg-white/[0.06] hover:bg-white/[0.11] transition">
+          <div class="min-w-0 pr-2"><div class="text-white/90 truncate">${p.name}</div><div class="text-white/40">${p.kind}</div></div>
+          <button data-rm="${i}" class="i-act text-white/40 hover:text-white px-1.5">✕</button>
+        </div>
+      `).join('');
+      document.querySelectorAll('[data-rm]').forEach(b => b.addEventListener('click', e => {
+        e.stopPropagation(); pocket.splice(Number(b.dataset.rm), 1); renderPocket();
+      }));
+    }
+    renderPocket();
+
+    function setIslTab(tab) {
+      islTab = tab;
+      document.querySelectorAll('.i-tab').forEach(b => {
+        b.className = b.dataset.t === tab
+          ? 'i-tab px-2.5 py-0.5 rounded-full bg-white/14 text-white font-medium'
+          : 'i-tab px-2.5 py-0.5 rounded-full text-white/50 hover:text-white/85';
+      });
+      document.querySelectorAll('.i-pane').forEach(p => p.classList.add('hidden'));
+      document.getElementById('it-' + tab).classList.remove('hidden');
+    }
+
+    function setIsl(open) {
+      islOpen = open;
+      isl.style.width = open ? '386px' : '242px';
+      isl.style.height = open ? '162px' : '28px';
+      isl.style.borderRadius = open ? '0 0 26px 26px' : '0 0 16px 16px';
+      isl.style.padding = open ? '10px 16px' : '3px 12px';
+      islB.style.opacity = open ? '1' : '0';
+      islB.style.pointerEvents = open ? 'auto' : 'none';
+    }
+    isl.addEventListener('click', e => { if (!e.target.closest('.i-tab, .i-act')) setIsl(!islOpen); });
+    document.querySelectorAll('.i-tab').forEach(b => b.addEventListener('click', e => { e.stopPropagation(); setIslTab(b.dataset.t); }));
+    document.getElementById('iPlay').addEventListener('click', e => {
+      e.stopPropagation(); playing = !playing;
+      e.currentTarget.innerHTML = playing
+        ? '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M6 5h4v14H6zm8 0h4v14h-4z"/></svg>'
+        : '<svg class="w-3.5 h-3.5" viewBox="0 0 24 24" fill="currentColor"><path d="M8 5v14l11-7z"/></svg>';
+    });
+    document.getElementById('iNext').addEventListener('click', e => { e.stopPropagation(); tIdx = (tIdx + 1) % tracks.length; syncTrack(); });
+    document.getElementById('iPrev').addEventListener('click', e => { e.stopPropagation(); tIdx = (tIdx - 1 + tracks.length) % tracks.length; syncTrack(); });
+
+    // REAL DRAG-TO-ISLAND MAGNETIC DROP POCKET!
+    document.querySelectorAll('[draggable="true"]').forEach(el => {
+      el.addEventListener('dragstart', e => {
+        dismissTip();
+        e.dataTransfer.setData('text/plain', el.dataset.file || 'File');
+        isl.classList.add('drop-magnet');
+        setIslTab('pocket');
+        setIsl(true);
+      });
+      el.addEventListener('dragend', () => isl.classList.remove('drop-magnet'));
+    });
+    isl.addEventListener('dragover', e => { e.preventDefault(); isl.classList.add('drop-magnet'); });
+    isl.addEventListener('drop', e => {
+      e.preventDefault(); isl.classList.remove('drop-magnet');
+      const fname = e.dataTransfer.getData('text/plain');
+      if (fname) { pocket.unshift({ name: fname, kind: 'Stashed · Cross-Workspace' }); renderPocket(); }
+    });
+
+    // ==================== NAMED WORKSPACES + LIVING SPLIT SEAM ====================
+    const wsData = {
+      work: {
+        l: { t: 'Visual Studio Code', s: 'work · aether-shell', b: '<div class="text-base font-light text-white/95">What macOS, Windows &amp; Linux users all want — native in one shell.</div><p class="text-white/55">• <strong class="text-white/90 font-normal">Magnetic Drop Pocket:</strong> Drag files from Projects straight into the Dynamic Island to carry them across workspaces.<br/>• <strong class="text-white/90 font-normal">Living Center Seam:</strong> Hover the divider between these windows for 1-click <span class="mono text-white/85">⇄ Swap</span> / <span class="mono text-white/85">½</span> / <span class="mono text-white/85">⅔</span> or drag to resize.<br/>• <strong class="text-white/90 font-normal">Per-App Audio:</strong> Open Control Center (top-right) to adjust Chrome, Spotify, and Discord individually.</p>' },
+        r: { t: 'Browser · GitHub', s: 'pull-requests', b: '<div class="text-base font-light text-white/90">Switch Workspaces (1 · 2 · 3 top-left)</div><p class="text-white/55">Zero bottom taskbar blocking Split View or Maximized — glide down to the bottom edge for your Cosine Dock, or glide left for HALO\'s Glass Widget Wing.</p>' }
+      },
+      study: {
+        l: { t: 'PDF Reader · Queueing Theory', s: 'study · lecture-07.pdf', b: '<div class="text-base font-light text-white/95">Workspace 2 · Study</div><p class="text-white/55">Named virtual workspaces sit natively inside the 28px Sequoia Menu Bar — switch from Coding to Study in a single click or <span class="mono text-white/85">Alt+2</span> while keeping your Dynamic Island Pocket items with you.</p>' },
+        r: { t: 'Notes · Chapter 7', s: 'markdown', b: '<div class="text-white/85">Paired side-by-side cleanly with optical depth focus and zero dock obstruction.</div>' }
+      },
+      media: {
+        l: { t: 'YouTube · Full Stage', s: 'chill · chrome', b: '<div class="text-base font-light text-white/95">Workspace 3 · Chill</div><p class="text-white/55">Clean distraction-free canvas with Control Center Per-App Audio and left-edge Ambient Rain sliders.</p>' },
+        r: { t: 'Discord · Friends', s: 'voice · #general', b: '<div class="text-white/85">Side-by-side chat + media with instant ⇄ Swap or 1-click Max.</div>' }
+      }
+    };
+
+    let wsKey = 'work', mode = 'desktop', pct = 50, swapped = false;
+    function syncWS() {
+      const ws = wsData[wsKey];
+      const L = swapped ? ws.r : ws.l, R = swapped ? ws.l : ws.r;
+      document.getElementById('wLTitle').textContent = L.t;
+      document.getElementById('wLSub').textContent = L.s;
+      document.getElementById('wLBody').innerHTML = L.b;
+      document.getElementById('wRTitle').textContent = R.t;
+      document.getElementById('wRBody').innerHTML = R.b;
+      document.getElementById('mbApp').textContent = (mode === 'desktop' || mode === 'min') ? 'Desktop' : L.t.split(' ·')[0];
+      document.querySelectorAll('.ws-pill').forEach(b => {
+        b.className = b.dataset.ws === wsKey
+          ? 'ws-pill px-2 py-0 rounded-full bg-white/15 text-white font-medium transition'
+          : 'ws-pill px-2 py-0 rounded-full text-white/50 hover:text-white transition';
+      });
+    }
+
+    // ==================== COSINE-WAVE DOCK + MINIMIZED WINDOW THUMBNAIL TRAY ====================
+    const dockApps = [
+      { id: 'finder', name: 'Explorer', st: 'active', bg: 'linear-gradient(180deg,#3b82f6,#1d4ed8)', svg: '<path d="M3 7a2 2 0 012-2h4.5l2 2H19a2 2 0 012 2v8a2 2 0 01-2 2H5a2 2 0 01-2-2V7z" fill="none" stroke="currentColor" stroke-width="1.8"/>' },
+      { id: 'code', name: 'VS Code', st: 'active', bg: 'linear-gradient(180deg,#0284c7,#0369a1)', svg: '<polyline points="16 18 22 12 16 6" fill="none" stroke="currentColor" stroke-width="1.9"/><polyline points="8 6 2 12 8 18" fill="none" stroke="currentColor" stroke-width="1.9"/>' },
+      { id: 'web', name: 'Browser', st: 'active', bg: 'linear-gradient(180deg,#2563eb,#1e3a8a)', svg: '<circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="1.7"/><path d="M4 12h16" stroke="currentColor" stroke-width="1.5"/>' },
+      { id: 'term', name: 'Terminal', st: 'off', bg: 'linear-gradient(180deg,#27272a,#09090b)', svg: '<polyline points="5 16 10 11 5 6" fill="none" stroke="currentColor" stroke-width="1.9"/><line x1="12" y1="17" x2="19" y2="17" stroke="currentColor" stroke-width="1.9"/>' },
+      { id: 'music', name: 'Music', st: 'active', bg: 'linear-gradient(180deg,#fb7185,#be123c)', svg: '<path d="M9 18V5l11-2v13" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="6.5" cy="18" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/><circle cx="17.5" cy="16" r="2.5" fill="none" stroke="currentColor" stroke-width="1.8"/>' },
+      { id: 'lp', name: 'Launchpad', st: 'sys', bg: 'rgba(255,255,255,0.12)', svg: '<rect x="4" y="4" width="6" height="6" rx="1.5" fill="currentColor"/><rect x="14" y="4" width="6" height="6" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="4" y="14" width="6" height="6" rx="1.5" fill="currentColor" opacity="0.6"/><rect x="14" y="14" width="6" height="6" rx="1.5" fill="currentColor"/>' }
+    ];
+
+    const dockEl = document.getElementById('osDock'); let dNodes = [];
+    function renderDock() {
+      dockEl.innerHTML = ''; dNodes = [];
+      dockApps.forEach(a => {
+        const slot = document.createElement('div'); slot.className = 'd-slot'; slot.style.width = '44px';
+        const dot = a.st === 'active' ? '<span class="w-1 h-1 rounded-full bg-white mt-1"></span>' : '<span class="w-1 h-1 mt-1"></span>';
+        const pop = a.st === 'active'
+          ? `<div class="d-pop absolute bottom-14 left-1/2 w-40 glass rounded-2xl p-2.5 text-xs space-y-1.5 z-50"><div class="flex justify-between"><span class="font-medium text-white">${a.name}</span><span class="text-white/40">Open</span></div><div class="aspect-[16/10] rounded-lg bg-black/45 border border-white/10"></div></div>`
+          : `<div class="d-pop absolute bottom-14 left-1/2 px-2.5 py-1 rounded-full glass text-xs whitespace-nowrap z-50">${a.name}</div>`;
+        slot.innerHTML = `${pop}<button class="d-i w-10 h-10 rounded-[12px] flex items-center justify-center text-white border border-white/15 shadow-lg" style="background:${a.bg}"><svg class="w-5 h-5" viewBox="0 0 24 24">${a.svg}</svg></button>${dot}`;
+        slot.querySelector('button').addEventListener('click', () => { dismissTip(); a.id === 'lp' ? toggleModal('lpMod') : setMode('split'); });
+        dockEl.appendChild(slot);
+        dNodes.push({ slot, ico: slot.querySelector('.d-i'), s: 1, t: 1 });
+      });
+
+      // Authentic macOS Right-Side Minimized Window Thumbnail Tray
+      if (mode === 'min') {
+        const sep = document.createElement('div'); sep.className = 'w-px h-8 bg-white/15 mx-1 mb-2 shrink-0'; dockEl.appendChild(sep);
+        [{ n: 'VS Code · Restore', j: 'split' }, { n: 'Browser · Restore', j: 'max' }].forEach(mw => {
+          const ms = document.createElement('div'); ms.className = 'd-slot'; ms.style.width = '50px';
+          ms.innerHTML = `<div class="d-pop absolute bottom-14 left-1/2 px-2.5 py-1 rounded-full glass text-xs whitespace-nowrap z-50">${mw.n}</div><button class="d-i w-12 h-9 rounded-lg bg-[#141822] border border-white/20 shadow-lg p-1.5 flex flex-col gap-1 justify-center"><span class="h-1 w-6 bg-sky-400/60 rounded"></span><span class="h-1 w-8 bg-white/25 rounded"></span><span class="h-1 w-5 bg-white/15 rounded"></span></button><span class="w-1 h-1 mt-1"></span>`;
+          ms.querySelector('button').addEventListener('click', () => setMode(mw.j));
+          dockEl.appendChild(ms);
+          dNodes.push({ slot: ms, ico: ms.querySelector('.d-i'), s: 1, t: 1 });
+        });
+      }
+    }
+
+    let mx = null;
+    dockEl.addEventListener('mousemove', e => { mx = e.clientX; });
+    dockEl.addEventListener('mouseleave', () => { mx = null; });
+    function stepDock() {
+      dNodes.forEach(n => {
+        if (mx === null) n.t = 1;
+        else { const r = n.slot.getBoundingClientRect(); const d = Math.abs(mx - (r.left + r.width / 2)); n.t = d < 125 ? 1 + 0.38 * Math.pow(Math.cos((d / 125) * (Math.PI / 2)), 2) : 1; }
+        n.s += (n.t - n.s) * 0.2;
+        n.ico.style.transform = `translateY(${-((n.s - 1) * 22).toFixed(1)}px) scale(${n.s.toFixed(3)})`;
+      });
+      requestAnimationFrame(stepDock);
+    }
+    requestAnimationFrame(stepDock);
+
+    // ==================== MODES, SEAM, MODALS, STACKS, CONTROL CENTER ====================
+    function setMode(m) {
+      mode = m;
+      const stage = document.getElementById('osStage'), dw = document.getElementById('dockWrap');
+      const L = document.getElementById('wLeft'), R = document.getElementById('wRight'), seam = document.getElementById('splitSeam');
+      document.querySelectorAll('.m-pill').forEach(b => {
+        b.className = b.dataset.m === m ? 'm-pill px-2 py-0 rounded-full bg-white text-black font-medium transition' : 'm-pill px-2 py-0 rounded-full text-white/60 hover:text-white transition';
+      });
+      if (m === 'desktop' || m === 'min') {
+        stage.style.opacity = '0'; stage.style.pointerEvents = 'none'; stage.style.transform = 'scale(0.93) translateY(24px)';
+        dw.classList.remove('tucked');
+      } else if (m === 'split') {
+        stage.style.opacity = '1'; stage.style.pointerEvents = 'auto'; stage.style.transform = 'scale(1) translateY(0)';
+        stage.style.padding = '36px 12px 12px 12px';
+        dw.classList.add('tucked');
+        R.classList.remove('hidden'); seam.classList.remove('hidden');
+        L.style.width = pct + '%'; L.style.borderRadius = '14px';
+        document.getElementById('ratioLbl').textContent = `${pct} / ${100 - pct}`;
+      } else if (m === 'max') {
+        stage.style.opacity = '1'; stage.style.pointerEvents = 'auto'; stage.style.transform = 'scale(1) translateY(0)';
+        stage.style.padding = '28px 0 0 0';
+        dw.classList.add('tucked');
+        R.classList.add('hidden'); seam.classList.add('hidden');
+        L.style.width = '100%'; L.style.borderRadius = '0px';
+      }
+      syncWS(); renderDock();
+    }
+
+    // Living Center Split Seam drag + actions
+    const wL = document.getElementById('wLeft'), wR = document.getElementById('wRight'), seam = document.getElementById('splitSeam');
+    wL.addEventListener('mousedown', () => { wL.classList.add('win-front'); wL.classList.remove('win-back'); wR.classList.add('win-back'); wR.classList.remove('win-front'); });
+    wR.addEventListener('mousedown', () => { wR.classList.add('win-front'); wR.classList.remove('win-back'); wL.classList.add('win-back'); wL.classList.remove('win-front'); });
+    let dr = false;
+    seam.addEventListener('pointerdown', e => { if (e.target.closest('button')) return; dr = true; wL.classList.remove('fluid'); seam.setPointerCapture(e.pointerId); });
+    seam.addEventListener('pointermove', e => {
+      if (!dr) return;
+      const r = document.getElementById('osStage').getBoundingClientRect();
+      pct = Math.max(26, Math.min(74, Math.round(((e.clientX - r.left) / r.width) * 100)));
+      wL.style.width = pct + '%'; document.getElementById('ratioLbl').textContent = `${pct} / ${100 - pct}`;
+    });
+    seam.addEventListener('pointerup', () => { dr = false; wL.classList.add('fluid'); });
+
+    document.getElementById('seamSwap').addEventListener('click', () => { swapped = !swapped; syncWS(); });
+    document.getElementById('seam50').addEventListener('click', () => { pct = 50; setMode('split'); });
+    document.getElementById('seam68').addEventListener('click', () => { pct = 68; setMode('split'); });
+
+    document.querySelectorAll('.i-lay').forEach(b => b.addEventListener('click', e => {
+      e.stopPropagation();
+      const l = b.dataset.l;
+      if (l === '50') { pct = 50; setMode('split'); }
+      else if (l === '68') { pct = 68; setMode('split'); }
+      else if (l === 'swap') { swapped = !swapped; syncWS(); }
+      else setMode(l);
+      setIsl(false);
+    }));
+
+    // Projects Stack fan
+    let fan = false;
+    document.getElementById('projStack').addEventListener('click', () => {
+      dismissTip(); fan = !fan;
+      const m = document.getElementById('projMenu');
+      m.style.opacity = fan ? '1' : '0'; m.style.pointerEvents = fan ? 'auto' : 'none';
+      m.style.transform = fan ? 'translateX(0)' : 'translateX(8px)';
+    });
+
+    // Control Center
+    let ccOn = false, rainOn = false, wingPin = false;
+    const cc = document.getElementById('ccPanel');
+    document.getElementById('btnCC').addEventListener('click', () => {
+      ccOn = !ccOn; cc.style.opacity = ccOn ? '1' : '0'; cc.style.pointerEvents = ccOn ? 'auto' : 'none'; cc.style.transform = ccOn ? 'scale(1)' : 'scale(0.95)';
+    });
+    document.getElementById('ccRain').addEventListener('click', () => {
+      rainOn = !rainOn; document.getElementById('ccRainSt').textContent = rainOn ? 'Playing · 45%' : 'Off';
+    });
+    document.getElementById('ccBlur').addEventListener('input', e => {
+      document.getElementById('osRoot').style.setProperty('--glass-blur', e.target.value + 'px');
+    });
+    // ==================== STRICT HANDLE-ONLY UTILITY WING + CLIPBOARD + MICRO-TOOLS ====================
+    const wingHandle = document.getElementById('wingHandleZone');
+    const wingPanel = document.getElementById('wingPanel');
+    let wingCloseTimer = null;
+
+    function setWingOpen(open) {
+      if (wingPin && !open) return;
+      wingPanel.classList.toggle('open', open);
+      wingHandle.classList.toggle('hidden-handle', open);
+    }
+    wingHandle.addEventListener('mouseenter', () => { clearTimeout(wingCloseTimer); setWingOpen(true); });
+    wingHandle.addEventListener('click', () => { clearTimeout(wingCloseTimer); setWingOpen(true); });
+    wingPanel.addEventListener('mouseenter', () => clearTimeout(wingCloseTimer));
+    wingHandle.addEventListener('mouseleave', () => { wingCloseTimer = setTimeout(() => setWingOpen(false), 180); });
+    wingPanel.addEventListener('mouseleave', () => { wingCloseTimer = setTimeout(() => setWingOpen(false), 220); });
+
+    function toggleWingPin() {
+      wingPin = !wingPin;
+      setWingOpen(wingPin);
+      document.getElementById('ccPin').textContent = wingPin ? 'Pinned' : 'Pin';
+      document.getElementById('wingPinBtn').textContent = wingPin ? 'Pinned' : 'Pin';
+      document.getElementById('wingPinBtn').className = wingPin
+        ? 'px-2 py-0.5 rounded-full bg-white text-black font-medium transition'
+        : 'px-2 py-0.5 rounded-full bg-white/[0.08] hover:bg-white/20 text-white/75 transition';
+    }
+    document.getElementById('ccPin').addEventListener('click', toggleWingPin);
+    document.getElementById('wingPinBtn').addEventListener('click', toggleWingPin);
+
+    // Live Clipboard History inside Wing
+    const clips = [
+      { text: 'SetWindowCompositionAttribute(hwnd, ref data)', tag: 'Code' },
+      { text: 'https://github.com/omar/veil-sequoia', tag: 'Link' },
+      { text: 'M/M/1 Queueing: L = λ / (μ - λ)', tag: 'Text' }
+    ];
+    function showClipToast(msg) {
+      const t = document.getElementById('clipToast');
+      t.textContent = msg; t.style.opacity = '1';
+      setTimeout(() => { t.style.opacity = '0'; }, 1400);
+    }
+    function renderClips() {
+      const el = document.getElementById('clipList');
+      el.innerHTML = clips.map((c, idx) => `
+        <button data-ci="${idx}" class="w-full flex items-center justify-between gap-2 px-2.5 py-1.5 rounded-xl bg-white/[0.045] hover:bg-white/[0.11] text-left transition">
+          <span class="text-white/85 truncate">${c.text}</span>
+          <span class="mono text-white/35 shrink-0">${c.tag}</span>
+        </button>
+      `).join('');
+      el.querySelectorAll('[data-ci]').forEach(b => b.addEventListener('click', () => {
+        showClipToast('Copied to clipboard');
+      }));
+    }
+    renderClips();
+
+    // Instant Native Micro-Tools (OCR, Color Pick, 25m Timer synced to Dynamic Island, Rain)
+    document.getElementById('toolOcr').addEventListener('click', () => {
+      clips.unshift({ text: 'OCR Snap: "Extracted offline via WinRT OCR"', tag: 'OCR' });
+      if (clips.length > 4) clips.pop();
+      renderClips(); showClipToast('OCR text copied');
+    });
+    document.getElementById('toolColor').addEventListener('click', () => {
+      clips.unshift({ text: '#111C2D  (Sequoia Slate)', tag: 'HEX' });
+      if (clips.length > 4) clips.pop();
+      renderClips(); showClipToast('Copied #111C2D');
+    });
+
+    let timerInt = null, timerSec = 25 * 60;
+    document.getElementById('toolTimer').addEventListener('click', e => {
+      const pill = document.getElementById('timerPill');
+      const lbl = document.getElementById('timerBtnLbl');
+      if (timerInt) {
+        clearInterval(timerInt); timerInt = null; timerSec = 25 * 60;
+        pill.classList.add('hidden'); lbl.textContent = '25m';
+        e.currentTarget.classList.remove('bg-white/20');
+      } else {
+        pill.classList.remove('hidden'); e.currentTarget.classList.add('bg-white/20');
+        const upd = () => {
+          const mm = String(Math.floor(timerSec / 60)).padStart(2, '0');
+          const ss = String(timerSec % 60).padStart(2, '0');
+          pill.textContent = `${mm}:${ss}`; lbl.textContent = `${mm}:${ss}`;
+          if (timerSec > 0) timerSec--;
+        };
+        upd(); timerInt = setInterval(upd, 1000);
+      }
+    });
+    document.getElementById('toolRain').addEventListener('click', e => {
+      rainOn = !rainOn;
+      document.getElementById('ccRainSt').textContent = rainOn ? 'Playing · 45%' : 'Off';
+      e.currentTarget.classList.toggle('bg-white/20', rainOn);
+      showClipToast(rainOn ? 'Ambient Rain On' : 'Ambient Rain Off');
+    });
+
+    // Modals (Spotlight, Alt+Tab, Launchpad)
+    function toggleModal(id) {
+      ['spotMod', 'altMod', 'lpMod'].forEach(k => {
+        const el = document.getElementById(k);
+        const on = k === id && el.style.opacity !== '1';
+        el.style.opacity = on ? '1' : '0'; el.style.pointerEvents = on ? 'auto' : 'none';
+        if (k === 'lpMod') el.style.transform = on ? 'scale(1)' : 'scale(1.04)';
+      });
+      if (id === 'spotMod') { renderSpot(''); setTimeout(() => document.getElementById('spotIn').focus(), 20); }
+    }
+    ['spotMod', 'altMod'].forEach(k => { const el = document.getElementById(k); el.addEventListener('click', e => { if (e.target === el) toggleModal(''); }); });
+
+    const spotCatalog = [
+      { t: 'Visual Studio Code', s: 'Workspace 1 · Running', run: () => { wsKey = 'work'; setMode('split'); } },
+      { t: 'Switch to Workspace 2 · Study', s: 'PDF Reader + Notes', run: () => { wsKey = 'study'; setMode('split'); } },
+      { t: 'Open Dynamic Island Pocket', s: 'Stashed files & clipboard', run: () => { setIslTab('pocket'); setIsl(true); } },
+      { t: 'Toggle Left Glass Widget Wing', s: 'Weather · CPU/RAM · Ambient', run: () => document.getElementById('ccPin').click() }
+    ];
+    function renderSpot(q) {
+      const rows = [], t = q.trim();
+      if (/^[0-9+\-*/().\s]+$/.test(t) && /[+\-*/]/.test(t)) {
+        try { const v = Function('"use strict";return (' + t + ')')(); if (isFinite(v)) rows.push({ t: `${t} = ${v.toLocaleString()}`, s: 'Instant Calculator · Copy', run: () => {} }); } catch {}
+      }
+      pocket.filter(p => p.name.toLowerCase().includes(t.toLowerCase())).forEach(p => rows.push({ t: p.name, s: 'Pocket Stash · ' + p.kind, run: () => { setIslTab('pocket'); setIsl(true); } }));
+      spotCatalog.filter(c => c.t.toLowerCase().includes(t.toLowerCase())).forEach(c => rows.push(c));
+      const box = document.getElementById('spotRows');
+      box.innerHTML = rows.map((r, i) => `<button data-si="${i}" class="w-full flex justify-between px-3 py-2.5 rounded-xl text-left ${i===0?'bg-white/[0.11] text-white':'text-white/80 hover:bg-white/[0.06]'}"><span>${r.t}</span><span class="text-white/40">${r.s}</span></button>`).join('');
+      box.querySelectorAll('[data-si]').forEach(b => b.addEventListener('click', () => { toggleModal(''); rows[b.dataset.si].run(); }));
+    }
+    document.getElementById('spotIn').addEventListener('input', e => renderSpot(e.target.value));
+
+    document.getElementById('btnSpot').addEventListener('click', () => toggleModal('spotMod'));
+    document.getElementById('btnSwitch').addEventListener('click', () => toggleModal('altMod'));
+    document.getElementById('btnLaunch').addEventListener('click', () => toggleModal('lpMod'));
+    document.getElementById('lpClose').addEventListener('click', () => toggleModal(''));
+    document.querySelectorAll('.lp-go').forEach(b => b.addEventListener('click', () => { toggleModal(''); setMode('split'); }));
+    document.querySelectorAll('.at-go').forEach(b => b.addEventListener('click', () => { toggleModal(''); wsKey = b.dataset.ws; setMode(b.dataset.m); }));
+    document.querySelectorAll('.ws-pill').forEach(b => b.addEventListener('click', () => { wsKey = b.dataset.ws; swapped = false; syncWS(); if (mode === 'desktop') setMode('split'); }));
+    document.querySelectorAll('.m-pill').forEach(b => b.addEventListener('click', () => { dismissTip(); setMode(b.dataset.m); }));
+    document.getElementById('btnML').addEventListener('click', () => setMode('min'));
+    document.getElementById('btnMR').addEventListener('click', () => setMode('max'));
+    document.getElementById('btnXL').addEventListener('click', () => setMode(mode === 'max' ? 'split' : 'max'));
+    document.getElementById('btnXR').addEventListener('click', () => setMode('max'));
+    document.getElementById('btnCL').addEventListener('click', () => setMode('desktop'));
+
+    function dismissTip() { const t = document.getElementById('tipPill'); if (t) { t.style.opacity = '0'; setTimeout(() => t.remove(), 450); } }
+    document.getElementById('closeTip').addEventListener('click', dismissTip);
+
+    window.addEventListener('keydown', e => {
+      if (e.key === 'Escape') { toggleModal(''); setIsl(false); if (ccOn) document.getElementById('btnCC').click(); }
+      if (e.altKey && e.code === 'Space') { e.preventDefault(); toggleModal('spotMod'); }
+      if (e.altKey && e.key === '1') { wsKey = 'work'; syncWS(); }
+      if (e.altKey && e.key === '2') { wsKey = 'study'; syncWS(); }
+      if (e.altKey && e.key === '3') { wsKey = 'media'; syncWS(); }
+    });
+
+    function tick() { const d = new Date(); document.getElementById('mbTime').textContent = d.toLocaleTimeString([], { hour: 'numeric', minute: '2-digit' }); }
+    tick(); setInterval(tick, 10000);
+    setMode('desktop');
+  </script>
+</body>
+</html>
