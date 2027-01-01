@@ -18,10 +18,11 @@ win:
     - target: nsis
       arch:
         - x64
-  artifactName: ${productName}-${version}-${arch}-${target}.${ext}
+  artifactName: ${productName}-${version}-${arch}.${ext}
 portable:
   artifactName: ${productName}-${version}-portable-${arch}.${ext}
 nsis:
+  artifactName: ${productName}-${version}-setup-${arch}.${ext}
   oneClick: false
   allowToChangeInstallationDirectory: true
   perMachine: false
