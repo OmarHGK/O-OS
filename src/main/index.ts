@@ -217,26 +217,38 @@ class OosMainApp {
     return data;
   }
 
-  private async applyBridgeSettings(settings: OosSettings): Promise<void> {
-    if (!this.bridge.isConnected) return;
+  private async applyBridgeSettings(settings: OosSettings): Promise<{
+    workAreaApplied: boolean;
+    workArea?: Rect;
+  }> {
+    if (!this.bridge.isConnected) {
+      return { workAreaApplied: false };
+    }
 
-    const display = this.windowPool.getPrimaryDisplayBounds();
     await this.bridge.callSafe('hooks.configure', settings.hooks);
 
+    let workAreaApplied = false;
+    let workArea: Rect | undefined;
+
     if (settings.reserveMenuBarWorkArea) {
-      await this.bridge.callSafe('workarea.reserve', {
-        top: display.y + settings.menuBarHeightPx,
-        bottom: display.y + display.h,
-        left: display.x,
-        right: display.x + display.w,
+      const res = await this.bridge.callSafe('workarea.reserve', {
+        top: settings.menuBarHeightPx,
+        bottom: 0,
+        left: 0,
+        right: 0,
       });
+      workAreaApplied = Boolean(res?.applied);
+      workArea = res?.workArea;
     } else {
-      await this.bridge.callSafe('workarea.restore');
+      const res = await this.bridge.callSafe('workarea.restore');
+      workArea = res?.workArea;
     }
 
     await this.bridge.callSafe('taskbar.setVisible', {
       visible: !settings.hideWindowsTaskbar,
     });
+
+    return { workAreaApplied, workArea };
   }
 
   private async applySettingsUpdate(
@@ -291,9 +303,13 @@ class OosMainApp {
       this.windowPool.broadcast(evt.event, evt.data);
     });
 
-    this.bridge.onBridgeEvent('bridge.ready', async () => {
+    this.bridge.onBridgeEvent('bridge.ready', async (readyData) => {
       const settings = this.store.getSettings();
-      await this.applyBridgeSettings(settings);
+      const applied = await this.applyBridgeSettings(settings);
+      const wa = applied.workArea ?? readyData.workArea;
+      console.info(
+        `[o-os:main] bridge.ready v${readyData.version} (pid=${readyData.pid}) | workAreaReserved=${applied.workAreaApplied} (${wa.x},${wa.y} ${wa.w}x${wa.h}) | taskbarHidden=${settings.hideWindowsTaskbar}`
+      );
       await this.windowPool.applyAcrylicToAll();
 
       const listRes = await this.bridge.callSafe('window.list', {

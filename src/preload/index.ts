@@ -23,6 +23,33 @@ interface PushedEventEnvelope<K extends OosEventName = OosEventName> {
   payload: OosEventMap[K];
 }
 
+type AnyEventListener = (payload: unknown) => void;
+
+const eventListeners = new Map<OosEventName, Set<AnyEventListener>>();
+let ipcEventBound = false;
+
+function dispatchPushedEvent(
+  _ipcEvent: IpcRendererEvent,
+  envelope: PushedEventEnvelope
+): void {
+  if (!envelope || typeof envelope.event !== 'string') return;
+  const listeners = eventListeners.get(envelope.event);
+  if (!listeners || listeners.size === 0) return;
+  for (const listener of Array.from(listeners)) {
+    try {
+      listener(envelope.payload);
+    } catch (err) {
+      console.error(`[o-os:preload] Listener error for "${envelope.event}":`, err);
+    }
+  }
+}
+
+function ensureIpcEventListener(): void {
+  if (ipcEventBound) return;
+  ipcEventBound = true;
+  ipcRenderer.on(IPC_CHANNELS.EVENT_PUSH, dispatchPushedEvent);
+}
+
 const oosApi: OosApi = {
   shell: {
     getSettings: () => ipcRenderer.invoke(IPC_CHANNELS.SHELL_GET_SETTINGS),
@@ -202,14 +229,23 @@ const oosApi: OosApi = {
     event: K,
     listener: (payload: OosEventMap[K]) => void
   ): (() => void) => {
-    const handler = (_ipcEvent: IpcRendererEvent, envelope: PushedEventEnvelope) => {
-      if (envelope && envelope.event === event) {
-        listener(envelope.payload as OosEventMap[K]);
-      }
+    ensureIpcEventListener();
+    let listeners = eventListeners.get(event);
+    if (!listeners) {
+      listeners = new Set<AnyEventListener>();
+      eventListeners.set(event, listeners);
+    }
+    const wrapped: AnyEventListener = (payload) => {
+      listener(payload as OosEventMap[K]);
     };
-    ipcRenderer.on(IPC_CHANNELS.EVENT_PUSH, handler);
+    listeners.add(wrapped);
     return () => {
-      ipcRenderer.removeListener(IPC_CHANNELS.EVENT_PUSH, handler);
+      const current = eventListeners.get(event);
+      if (!current) return;
+      current.delete(wrapped);
+      if (current.size === 0) {
+        eventListeners.delete(event);
+      }
     };
   },
 };
